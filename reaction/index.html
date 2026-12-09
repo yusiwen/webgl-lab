@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Reaction — 反应扩散</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23070409'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23ff70c8' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23ffd166'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #05040a;
+    --panel-bg: rgba(18, 12, 24, .62);
+    --panel-line: rgba(230, 170, 230, .16);
+    --text: #ecd9f0;
+    --dim: #8c7594;
+    --accent: #ff70c8;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; }
+  body {
+    font: 12px/1.45 -apple-system, "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+    color: var(--text); -webkit-font-smoothing: antialiased; touch-action: none;
+  }
+  #c { display: block; width: 100vw; height: 100vh; touch-action: none; cursor: crosshair; }
+
+  #back {
+    position: fixed; top: 14px; left: 16px; z-index: 6;
+    font-size: 10px; letter-spacing: .14em; text-transform: uppercase;
+    color: rgba(236, 217, 240, .40); text-decoration: none; transition: color .15s;
+  }
+  #back:hover { color: rgba(236, 217, 240, .92); }
+
+  #lang {
+    position: fixed; top: 12px; left: 62px; z-index: 6;
+    font: inherit; font-size: 9.5px; letter-spacing: .12em; text-transform: uppercase;
+    color: rgba(236, 217, 240, .42); background: transparent; cursor: pointer;
+    border: 1px solid rgba(236, 217, 240, .16); border-radius: 999px; padding: 2px 7px;
+    transition: color .15s, border-color .15s;
+  }
+  #lang:hover { color: rgba(236, 217, 240, .95); border-color: rgba(236, 217, 240, .45); }
+
+  #panel {
+    position: fixed; top: 16px; right: 16px; width: 236px;
+    background: var(--panel-bg); border: 1px solid var(--panel-line); border-radius: 14px;
+    padding: 14px 14px 12px;
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    box-shadow: 0 18px 50px rgba(0, 0, 0, .5);
+    transition: transform .28s cubic-bezier(.4, 0, .2, 1), opacity .28s;
+    user-select: none;
+  }
+  #panel.collapsed { transform: translateX(calc(100% + 24px)); opacity: 0; pointer-events: none; }
+
+  .row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .label { color: var(--dim); letter-spacing: .1em; text-transform: uppercase; font-size: 9px; }
+  .val { color: var(--accent); font-variant-numeric: tabular-nums; font-size: 10px; }
+
+  #palettes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin: 2px 0 12px; }
+  .sw { height: 16px; border-radius: 4px; cursor: pointer; border: 1px solid rgba(255,255,255,.08); opacity: .55; transition: opacity .15s, transform .15s; }
+  .sw:hover { opacity: .85; }
+  .sw.on { opacity: 1; transform: scale(1.05); box-shadow: 0 0 0 1px var(--accent); }
+
+  input[type=range] {
+    -webkit-appearance: none; appearance: none; width: 100%; height: 2px; margin: 4px 0 10px;
+    background: rgba(230, 170, 230, .22); border-radius: 2px; outline: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 11px; height: 11px; border-radius: 50%;
+    background: var(--accent); box-shadow: 0 0 8px rgba(255, 112, 200, .7); cursor: pointer;
+  }
+  input[type=range]::-moz-range-thumb {
+    width: 11px; height: 11px; border: 0; border-radius: 50%; background: var(--accent);
+  }
+
+  #presets { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 10px; }
+  .pr {
+    padding: 5px 0; text-align: center; cursor: pointer; font-size: 10px;
+    color: var(--dim); border: 1px solid var(--panel-line); border-radius: 7px;
+    transition: color .15s, border-color .15s, background .15s;
+  }
+  .pr:hover { color: var(--text); border-color: rgba(230, 170, 230, .35); }
+  .pr.on { color: #07040a; background: var(--accent); border-color: var(--accent); font-weight: 600; }
+
+  #buttons { display: flex; gap: 5px; margin-top: 4px; }
+  .btn {
+    flex: 1; padding: 6px 0; text-align: center; cursor: pointer; font-size: 10px;
+    letter-spacing: .1em; color: var(--text); border: 1px solid var(--panel-line); border-radius: 7px;
+    transition: background .15s, border-color .15s;
+  }
+  .btn:hover { background: rgba(255, 112, 200, .12); border-color: rgba(255, 112, 200, .4); }
+
+  #toggle {
+    position: fixed; top: 16px; right: 16px; width: 30px; height: 30px; z-index: 5;
+    display: grid; place-items: center; cursor: pointer; color: var(--dim);
+    border: 1px solid transparent; border-radius: 8px;
+    transition: transform .28s cubic-bezier(.4,0,.2,1), color .15s;
+  }
+  #toggle:hover { color: var(--text); border-color: var(--panel-line); }
+  #panel:not(.collapsed) ~ #toggle { transform: translateX(-246px); }
+
+  #hud {
+    position: fixed; left: 16px; bottom: 14px; pointer-events: none;
+    color: var(--dim); letter-spacing: .06em; text-transform: uppercase; font-size: 10px;
+  }
+  #hud b { color: var(--text); font-weight: 500; }
+
+  #err {
+    position: fixed; inset: 0; display: none; place-content: center; padding: 40px;
+    background: rgba(5, 4, 10, .94); color: #ff9a9a; white-space: pre-wrap; z-index: 20;
+    font-size: 12px; line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+<a id="back" href="../">← lab</a>
+<button id="lang" type="button">EN</button>
+<canvas id="c"></canvas>
+
+<div id="panel">
+  <div class="row"><span class="label" data-i18n="palette">palette</span><span class="val" id="pname">MAGENTA</span></div>
+  <div id="palettes"></div>
+
+  <div class="row"><span class="label" data-i18n="preset">preset</span></div>
+  <div id="presets"></div>
+
+  <div class="row"><span class="label">FEED F</span><span class="val" id="vf"></span></div>
+  <input type="range" id="feed" min="0.010" max="0.100" step="0.0005" value="0.0545">
+
+  <div class="row"><span class="label">KILL K</span><span class="val" id="vk"></span></div>
+  <input type="range" id="kill" min="0.040" max="0.075" step="0.0002" value="0.062">
+
+  <div class="row"><span class="label" data-i18n="speed">speed</span><span class="val" id="vsp"></span></div>
+  <input type="range" id="spd" min="1" max="6" step="1" value="3">
+
+  <div id="buttons">
+    <div class="btn" id="seed" data-i18n="seed">SEED</div>
+    <div class="btn" id="clear" data-i18n="clear">CLEAR</div>
+  </div>
+</div>
+
+<div id="toggle">☰</div>
+<div id="hud"><b>REACTION</b> · <span id="res">–</span> · <span id="fps">–</span> fps · <span data-i18n="hint">drag to drip</span></div>
+<div id="err"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const cvs = document.getElementById('c');
+  const errBox = document.getElementById('err');
+  const fail = (msg) => { errBox.style.display = 'grid'; errBox.textContent = msg; throw new Error(msg); };
+
+  const gl = cvs.getContext('webgl2', { alpha: false, depth: false, stencil: false, antialias: false,
+                                       powerPreference: 'high-performance', preserveDrawingBuffer: true });
+  if (!gl) fail('这个浏览器没有 WebGL2。');
+  if (!gl.getExtension('EXT_color_buffer_float')) fail('缺少 EXT_color_buffer_float：无法渲染到浮点纹理。');
+  gl.getExtension('OES_texture_float_linear');
+
+  const SIM = 512;          // reaction-diffusion grid (square torus)
+  const P = { feed: 0.0545, kill: 0.062, speed: 3, palette: 0, dt: 1.0, Du: 0.16, Dv: 0.08 };
+
+  const PRESETS = [
+    { name: 'CORAL', feed: 0.0545, kill: 0.062 },
+    { name: 'MITOSIS', feed: 0.0367, kill: 0.0649 },
+    { name: 'SPOTS', feed: 0.0300, kill: 0.0620 },
+    { name: 'WORMS', feed: 0.0780, kill: 0.0610 },
+  ];
+
+  const PALETTES = [
+    { name: 'MAGENTA', c: [[0.02, 0.01, 0.04], [0.30, 0.05, 0.35], [0.95, 0.22, 0.72], [1.00, 0.82, 0.55]] },
+    { name: 'TOXIC',   c: [[0.02, 0.04, 0.02], [0.10, 0.32, 0.06], [0.62, 0.95, 0.20], [0.95, 1.00, 0.70]] },
+    { name: 'COBALT',  c: [[0.01, 0.02, 0.05], [0.05, 0.12, 0.42], [0.22, 0.55, 0.98], [0.80, 0.95, 1.00]] },
+    { name: 'AMBER',   c: [[0.04, 0.02, 0.01], [0.35, 0.12, 0.02], [0.98, 0.55, 0.10], [1.00, 0.92, 0.62]] },
+  ];
+
+  // ---- texture plumbing -------------------------------------------------------
+  function makeTex(filter = gl.LINEAR) {
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG16F, SIM, SIM, 0, gl.RG, gl.HALF_FLOAT, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    return t;
+  }
+  function makeFBO(tex) {
+    const f = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) fail('浮点 framebuffer 不可用。');
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return f;
+  }
+
+  const state = [{ tex: makeTex(), fbo: null }, { tex: makeTex(), fbo: null }];
+  state[0].fbo = makeFBO(state[0].tex);
+  state[1].fbo = makeFBO(state[1].tex);
+  let cur = 0;
+
+  // ---- shaders ----------------------------------------------------------------
+  const VERT = `#version 300 es
+  in vec2 aPos;
+  out vec2 vUv;
+  void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }`;
+
+  const FRAG_STEP = `#version 300 es
+  precision highp float;
+  in vec2 vUv;
+  uniform sampler2D uState;
+  uniform float uTexel, uDt, uF, uK, uDu, uDv;
+  out vec4 o;
+  void main() {
+    vec2 c = texture(uState, vUv).xy;
+    vec2 n  = texture(uState, vUv + vec2(0.0,  uTexel)).xy;
+    vec2 s  = texture(uState, vUv + vec2(0.0, -uTexel)).xy;
+    vec2 e  = texture(uState, vUv + vec2( uTexel, 0.0)).xy;
+    vec2 w  = texture(uState, vUv + vec2(-uTexel, 0.0)).xy;
+    vec2 ne = texture(uState, vUv + vec2( uTexel,  uTexel)).xy;
+    vec2 nw = texture(uState, vUv + vec2(-uTexel,  uTexel)).xy;
+    vec2 se = texture(uState, vUv + vec2( uTexel, -uTexel)).xy;
+    vec2 sw = texture(uState, vUv + vec2(-uTexel, -uTexel)).xy;
+
+    // 9-point Laplacian: centre -1, orthogonal 0.2, diagonals 0.05 (weights sum to 0)
+    vec2 lap = 0.2 * (n + s + e + w) + 0.05 * (ne + nw + se + sw) - c;
+
+    float u = c.x, v = c.y;
+    float uvv = u * v * v;
+    float du = uDu * lap.x - uvv + uF * (1.0 - u);
+    float dv = uDv * lap.y + uvv - (uF + uK) * v;
+    o = vec4(clamp(u + du * uDt, 0.0, 1.0), clamp(v + dv * uDt, 0.0, 1.0), 0.0, 1.0);
+  }`;
+
+  const FRAG_SEED = `#version 300 es
+  precision highp float;
+  in vec2 vUv;
+  uniform sampler2D uState;
+  uniform vec2 uCenter;
+  uniform float uRadius;
+  out vec4 o;
+  void main() {
+    vec2 c = texture(uState, vUv).xy;
+    vec2 d = vUv - uCenter; d -= round(d);
+    float f = smoothstep(uRadius, 0.0, length(d));
+    o = vec4(c.x - 0.55 * f, c.y + f, 0.0, 1.0);
+  }`;
+
+  const FRAG_FILL = `#version 300 es
+  precision highp float;
+  in vec2 vUv;
+  uniform sampler2D uNoise;
+  uniform float uAmp;
+  out vec4 o;
+  void main() {
+    float n = texture(uNoise, vUv).r;
+    float f = smoothstep(0.52, 0.88, n) * uAmp;
+    o = vec4(1.0, f, 0.0, 1.0);      // u = 1 everywhere, v seeded in patches
+  }`;
+
+  const FRAG_DISPLAY = `#version 300 es
+  precision highp float;
+  in vec2 vUv;
+  uniform sampler2D uState;
+  uniform float uTexel, uGain;
+  uniform vec3 uC0, uC1, uC2, uC3;
+  out vec4 o;
+  vec3 ramp(float t) {
+    t = clamp(t, 0.0, 1.0);
+    vec3 c = mix(uC0, uC1, smoothstep(0.0, 0.35, t));
+    c = mix(c, uC2, smoothstep(0.30, 0.72, t));
+    c = mix(c, uC3, smoothstep(0.70, 1.0, t));
+    return c;
+  }
+  void main() {
+    vec2 s = texture(uState, vUv).xy;
+    float v = s.y * uGain;
+
+    // relief from the gradient of v: the patterns are thin shells, shading sells them
+    float vx = texture(uState, vUv + vec2(uTexel, 0.0)).y - texture(uState, vUv - vec2(uTexel, 0.0)).y;
+    float vy = texture(uState, vUv + vec2(0.0, uTexel)).y - texture(uState, vUv - vec2(0.0, uTexel)).y;
+    vec3 nrm = normalize(vec3(-vx * 26.0, -vy * 26.0, 1.0));
+    float shade = 0.52 + 0.72 * clamp(dot(nrm, normalize(vec3(-0.3, -0.5, 0.8))), 0.0, 1.0);
+
+    vec3 col = ramp(pow(clamp(v, 0.0, 1.0), 0.75)) * (0.10 + 0.95 * smoothstep(0.02, 0.85, v)) * shade;
+    col += ramp(0.86) * 0.14 * smoothstep(0.6, 1.0, v);      // hot cores
+
+    vec2 p = vUv - 0.5;
+    col *= 1.0 - 0.5 * dot(p, p);
+    col = col / (1.0 + 0.25 * col);
+    o = vec4(pow(max(col, 0.0), vec3(0.4545)), 1.0);
+  }`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) fail('shader: ' + gl.getShaderInfoLog(s) + '\n' + src);
+    return s;
+  }
+  function program(fs) {
+    const p = gl.createProgram();
+    gl.attachShader(p, compile(gl.VERTEX_SHADER, VERT));
+    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+    gl.bindAttribLocation(p, 0, 'aPos');
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) fail('link: ' + gl.getProgramInfoLog(p));
+    const u = {};
+    const count = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < count; i++) {
+      const info = gl.getActiveUniform(p, i);
+      u[info.name] = gl.getUniformLocation(p, info.name);
+    }
+    return { p, u };
+  }
+
+  const stepProg = program(FRAG_STEP);
+  const seedProg = program(FRAG_SEED);
+  const fillProg = program(FRAG_FILL);
+  const dispProg = program(FRAG_DISPLAY);
+
+  // six vertices, two triangles: a four-vertex strip left a wedge unpainted on one backend
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+  // low-res noise for seeding
+  const NS = 48;
+  const noiseTex = (() => {
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    const d = new Uint8Array(NS * NS * 4);
+    for (let i = 0; i < NS * NS; i++) { d[i * 4] = Math.random() * 255; d[i * 4 + 3] = 255; }
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, NS, NS, 0, gl.RGBA, gl.UNSIGNED_BYTE, d);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    return t;
+  })();
+
+  function rerollNoise() {
+    const d = new Uint8Array(NS * NS * 4);
+    for (let i = 0; i < NS * NS; i++) { d[i * 4] = Math.random() * 255; d[i * 4 + 3] = 255; }
+    gl.bindTexture(gl.TEXTURE_2D, noiseTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, NS, NS, 0, gl.RGBA, gl.UNSIGNED_BYTE, d);
+  }
+
+  function bind(unit, tex) {
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+  }
+
+  function seedField() {
+    const dst = 1 - cur;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, state[dst].fbo);
+    gl.viewport(0, 0, SIM, SIM);
+    gl.useProgram(fillProg.p);
+    if (!fillProg.u.uNoise) { /* keep uniform lookups cheap */ }
+    bind(0, noiseTex);
+    gl.uniform1i(fillProg.u.uNoise, 0);
+    gl.uniform1f(fillProg.u.uAmp, 1.0);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    cur = dst;
+  }
+
+  function clearField() {
+    for (const s of state) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, s.fbo);
+      gl.viewport(0, 0, SIM, SIM);
+      gl.clearColor(1, 0, 0, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  function drip(cx, cy, radius = 0.018) {
+    const dst = 1 - cur;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, state[dst].fbo);
+    gl.viewport(0, 0, SIM, SIM);
+    gl.useProgram(seedProg.p);
+    bind(0, state[cur].tex);
+    gl.uniform1i(seedProg.u.uState, 0);
+    gl.uniform2f(seedProg.u.uCenter, cx, cy);
+    gl.uniform1f(seedProg.u.uRadius, radius);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    cur = dst;
+  }
+
+  function simStep() {
+    const dst = 1 - cur;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, state[dst].fbo);
+    gl.viewport(0, 0, SIM, SIM);
+    gl.useProgram(stepProg.p);
+    bind(0, state[cur].tex);
+    gl.uniform1i(stepProg.u.uState, 0);
+    gl.uniform1f(stepProg.u.uTexel, 1 / SIM);
+    gl.uniform1f(stepProg.u.uDt, P.dt);
+    gl.uniform1f(stepProg.u.uF, P.feed);
+    gl.uniform1f(stepProg.u.uK, P.kill);
+    gl.uniform1f(stepProg.u.uDu, P.Du);
+    gl.uniform1f(stepProg.u.uDv, P.Dv);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    cur = dst;
+  }
+
+  // ---- canvas sizing ----------------------------------------------------------
+  let dpr = 1;
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.floor(innerWidth * dpr), h = Math.floor(innerHeight * dpr);
+    if (cvs.width !== w || cvs.height !== h) { cvs.width = w; cvs.height = h; }
+    document.getElementById('res').textContent = SIM + '²';
+  }
+  addEventListener('resize', resize, { passive: true });
+  resize();
+
+  function draw() {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, cvs.width, cvs.height);
+    gl.useProgram(dispProg.p);
+    bind(0, state[cur].tex);
+    gl.uniform1i(dispProg.u.uState, 0);
+    gl.uniform1f(dispProg.u.uTexel, 1 / SIM);
+    gl.uniform1f(dispProg.u.uGain, 2.1);
+    const pal = PALETTES[P.palette];
+    for (let i = 0; i < 4; i++) gl.uniform3fv(dispProg.u['uC' + i], pal.c[i]);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+
+  // ---- input ------------------------------------------------------------------
+  let painting = false, last = 0;
+  function toSim(e) {
+    const r = cvs.getBoundingClientRect();
+    return { x: (e.clientX - r.left) / r.width, y: 1 - (e.clientY - r.top) / r.height };
+  }
+  function paintAt(e, radius) {
+    const p = toSim(e);
+    if (p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1) return;
+    drip(p.x, p.y, radius);
+  }
+  cvs.addEventListener('pointerdown', (e) => {
+    cvs.setPointerCapture(e.pointerId);
+    painting = true; last = 0; paintAt(e, 0.02);
+  });
+  cvs.addEventListener('pointermove', (e) => {
+    if (!painting) return;
+    const now = performance.now();
+    if (now - last < 24) return;
+    last = now;
+    paintAt(e, 0.012);
+  });
+  const stop = () => { painting = false; };
+  cvs.addEventListener('pointerup', stop);
+  cvs.addEventListener('pointercancel', stop);
+  cvs.addEventListener('pointerleave', stop);
+
+  // ---- UI ---------------------------------------------------------------------
+  const el = (id) => document.getElementById(id);
+
+  const palWrap = el('palettes');
+  PALETTES.forEach((p, i) => {
+    const d = document.createElement('div');
+    d.className = 'sw' + (i === 0 ? ' on' : '');
+    d.style.background = `linear-gradient(90deg, ${p.c.slice(1).map((c) => `rgb(${c.map((v) => Math.round(v * 255)).join(',')})`).join(',')})`;
+    d.onclick = () => {
+      P.palette = i;
+      [...palWrap.children].forEach((c, j) => c.classList.toggle('on', j === i));
+      el('pname').textContent = p.name;
+    };
+    palWrap.appendChild(d);
+  });
+
+  const presWrap = el('presets');
+  PRESETS.forEach((pre, i) => {
+    const d = document.createElement('div');
+    d.className = 'pr' + (i === 0 ? ' on' : '');
+    d.textContent = pre.name;
+    d.onclick = () => {
+      P.feed = pre.feed; P.kill = pre.kill;
+      el('feed').value = P.feed; el('kill').value = P.kill;
+      sync();
+      [...presWrap.children].forEach((c, j) => c.classList.toggle('on', j === i));
+      seedField();
+      for (let k = 0; k < 400; k++) simStep();   // jump past the nucleation phase
+      draw();
+    };
+    presWrap.appendChild(d);
+  });
+
+  function sync() {
+    el('vf').textContent = P.feed.toFixed(4);
+    el('vk').textContent = P.kill.toFixed(4);
+    el('vsp').textContent = P.speed;
+  }
+
+  el('feed').oninput = (e) => {
+    P.feed = +e.target.value; sync();
+    [...presWrap.children].forEach((c) => c.classList.remove('on'));
+  };
+  el('kill').oninput = (e) => {
+    P.kill = +e.target.value; sync();
+    [...presWrap.children].forEach((c) => c.classList.remove('on'));
+  };
+  el('spd').oninput = (e) => { P.speed = +e.target.value; sync(); };
+  el('seed').onclick = () => { rerollNoise(); seedField(); };
+  el('clear').onclick = () => clearField();
+
+  const panel = el('panel');
+  el('toggle').onclick = () => panel.classList.toggle('collapsed');
+
+  // ---- loop -------------------------------------------------------------------
+  let frames = 0, fpsT = performance.now();
+
+  function frame() {
+    resize();
+    for (let i = 0; i < P.speed; i++) simStep();
+    draw();
+    frames++;
+    const now = performance.now();
+    if (now - fpsT > 500) {
+      el('fps').textContent = Math.round(frames * 1000 / (now - fpsT));
+      frames = 0; fpsT = now;
+    }
+    requestAnimationFrame(frame);
+  }
+
+  window.__rx = {
+    P, step(n = 1) { for (let i = 0; i < n; i++) simStep(); draw(); }, draw,
+    seedField, clearField, drip,
+    // read back the canvas instead of the RG16F texture: readPixels(RG, FLOAT) on a
+    // two-channel float attachment fails silently on ANGLE, and brightness is enough
+    stats() {
+      draw();
+      const w = 128, h = 128;
+      const px = new Uint8Array(w * h * 4);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      let sum = 0, max = 0, lit = 0;
+      for (let i = 0; i < px.length; i += 4) {
+        const v = (px[i] + px[i + 1] + px[i + 2]) / 3;
+        sum += v; if (v > max) max = v; if (v > 24) lit++;
+      }
+      return { mean: +(sum / (w * h)).toFixed(1), max: Math.round(max), litPct: +(100 * lit / (w * h)).toFixed(1) };
+    },
+    set(p) { Object.assign(P, p); sync(); },
+  };
+
+  el('feed').value = P.feed;
+  el('kill').value = P.kill;
+  sync();
+  seedField();
+  for (let i = 0; i < 1200; i++) simStep();    // let the pattern establish
+  draw();
+  requestAnimationFrame(frame);
+})();
+</script>
+
+<script>
+/* ---- zh/en toggle (inline so the demo stays a single file) ------------------ */
+(() => {
+  const DICT = {
+    zh: { palette: '调色板', preset: '预设', speed: '速度', seed: '重新播种', clear: '清空', hint: '拖拽滴一滴' },
+    en: { palette: 'palette', preset: 'preset', speed: 'speed', seed: 'SEED', clear: 'CLEAR', hint: 'drag to drip' },
+  };
+  const btn = document.getElementById('lang');
+
+  function initialLang() {
+    const q = new URLSearchParams(location.search).get('lang');
+    if (q === 'zh' || q === 'en') return q;
+    try {
+      const saved = localStorage.getItem('webgl-lab.lang');
+      if (saved === 'zh' || saved === 'en') return saved;
+    } catch (e) { /* storage blocked */ }
+    return (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+  }
+
+  let lang = initialLang();
+
+  function apply(l) {
+    lang = l;
+    const d = DICT[l];
+    document.documentElement.lang = l === 'zh' ? 'zh-CN' : 'en';
+    document.querySelectorAll('[data-i18n]').forEach((el) => {
+      const s = d[el.dataset.i18n];
+      if (s == null) return;
+      if (el.dataset.i18nAttr) el.setAttribute(el.dataset.i18nAttr, s);
+      else el.textContent = s;
+    });
+    btn.textContent = l === 'zh' ? 'EN' : '中';
+    btn.title = l === 'zh' ? 'switch to English' : '切换到中文';
+    try { localStorage.setItem('webgl-lab.lang', l); } catch (e) { /* ignore */ }
+  }
+
+  btn.addEventListener('click', () => apply(lang === 'zh' ? 'en' : 'zh'));
+  apply(lang);
+})();
+</script>
+</body>
+</html>

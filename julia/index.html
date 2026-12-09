@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Julia — 逃逸时间</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23060a10'/%3E%3Cpath d='M16 5c5 4 8 7 8 11s-3 8-8 11c-5-3-8-7-8-11s3-7 8-11z' fill='none' stroke='%234fd8ff' stroke-width='2.5'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #04060b;
+    --panel-bg: rgba(10, 18, 28, .62);
+    --panel-line: rgba(150, 200, 240, .16);
+    --text: #d8e8f4;
+    --dim: #6c8296;
+    --accent: #4fd8ff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; }
+  body {
+    font: 12px/1.45 -apple-system, "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+    color: var(--text); -webkit-font-smoothing: antialiased; touch-action: none;
+  }
+  #c { display: block; width: 100vw; height: 100vh; touch-action: none; cursor: crosshair; }
+
+  #back {
+    position: fixed; top: 14px; left: 16px; z-index: 6;
+    font-size: 10px; letter-spacing: .14em; text-transform: uppercase;
+    color: rgba(216, 232, 244, .40); text-decoration: none; transition: color .15s;
+  }
+  #back:hover { color: rgba(216, 232, 244, .92); }
+
+  #lang {
+    position: fixed; top: 12px; left: 62px; z-index: 6;
+    font: inherit; font-size: 9.5px; letter-spacing: .12em; text-transform: uppercase;
+    color: rgba(216, 232, 244, .42); background: transparent; cursor: pointer;
+    border: 1px solid rgba(216, 232, 244, .16); border-radius: 999px; padding: 2px 7px;
+    transition: color .15s, border-color .15s;
+  }
+  #lang:hover { color: rgba(216, 232, 244, .95); border-color: rgba(216, 232, 244, .45); }
+
+  #panel {
+    position: fixed; top: 16px; right: 16px; width: 236px;
+    background: var(--panel-bg); border: 1px solid var(--panel-line); border-radius: 14px;
+    padding: 14px 14px 12px;
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    box-shadow: 0 18px 50px rgba(0, 0, 0, .5);
+    transition: transform .28s cubic-bezier(.4, 0, .2, 1), opacity .28s;
+    user-select: none;
+  }
+  #panel.collapsed { transform: translateX(calc(100% + 24px)); opacity: 0; pointer-events: none; }
+
+  .row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .label { color: var(--dim); letter-spacing: .1em; text-transform: uppercase; font-size: 9px; }
+  .val { color: var(--accent); font-variant-numeric: tabular-nums; font-size: 10px; }
+
+  #palettes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin: 2px 0 12px; }
+  .sw { height: 16px; border-radius: 4px; cursor: pointer; border: 1px solid rgba(255,255,255,.08); opacity: .55; transition: opacity .15s, transform .15s; }
+  .sw:hover { opacity: .85; }
+  .sw.on { opacity: 1; transform: scale(1.05); box-shadow: 0 0 0 1px var(--accent); }
+
+  input[type=range] {
+    -webkit-appearance: none; appearance: none; width: 100%; height: 2px; margin: 4px 0 10px;
+    background: rgba(150, 200, 240, .22); border-radius: 2px; outline: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 11px; height: 11px; border-radius: 50%;
+    background: var(--accent); box-shadow: 0 0 8px rgba(79, 216, 255, .7); cursor: pointer;
+  }
+  input[type=range]::-moz-range-thumb {
+    width: 11px; height: 11px; border: 0; border-radius: 50%; background: var(--accent);
+  }
+
+  #buttons { display: flex; gap: 5px; margin-top: 4px; }
+  .btn {
+    flex: 1; padding: 6px 0; text-align: center; cursor: pointer; font-size: 10px;
+    letter-spacing: .1em; color: var(--text); border: 1px solid var(--panel-line); border-radius: 7px;
+    transition: background .15s, border-color .15s;
+  }
+  .btn:hover { background: rgba(79, 216, 255, .12); border-color: rgba(79, 216, 255, .4); }
+  .btn.on { color: #04060b; background: var(--accent); border-color: var(--accent); font-weight: 600; }
+
+  #toggle {
+    position: fixed; top: 16px; right: 16px; width: 30px; height: 30px; z-index: 5;
+    display: grid; place-items: center; cursor: pointer; color: var(--dim);
+    border: 1px solid transparent; border-radius: 8px;
+    transition: transform .28s cubic-bezier(.4,0,.2,1), color .15s;
+  }
+  #toggle:hover { color: var(--text); border-color: var(--panel-line); }
+  #panel:not(.collapsed) ~ #toggle { transform: translateX(-246px); }
+
+  #hud {
+    position: fixed; left: 16px; bottom: 14px; pointer-events: none;
+    color: var(--dim); letter-spacing: .06em; text-transform: uppercase; font-size: 10px;
+  }
+  #hud b { color: var(--text); font-weight: 500; }
+
+  #err {
+    position: fixed; inset: 0; display: none; place-content: center; padding: 40px;
+    background: rgba(4, 6, 11, .94); color: #ff9a9a; white-space: pre-wrap; z-index: 20;
+    font-size: 12px; line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+<a id="back" href="../">← lab</a>
+<button id="lang" type="button">EN</button>
+<canvas id="c"></canvas>
+
+<div id="panel">
+  <div class="row"><span class="label" data-i18n="palette">palette</span><span class="val" id="pname">GLACIER</span></div>
+  <div id="palettes"></div>
+
+  <div class="row"><span class="label" data-i18n="iterate">iterations</span><span class="val" id="viter"></span></div>
+  <input type="range" id="iter" min="60" max="600" step="20" value="240">
+
+  <div class="row"><span class="label">c · re / im</span><span class="val" id="vc"></span></div>
+  <div class="row"><span class="label" data-i18n="zoom">zoom</span><span class="val" id="vzoom"></span></div>
+
+  <div id="buttons">
+    <div class="btn on" id="auto" data-i18n="auto">AUTO</div>
+    <div class="btn" id="reset" data-i18n="reset">RESET</div>
+  </div>
+</div>
+
+<div id="toggle">☰</div>
+<div id="hud"><b>JULIA</b> · <span id="fps">–</span> fps · <span data-i18n="hint">move to set c · wheel to zoom</span></div>
+<div id="err"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const cvs = document.getElementById('c');
+  const errBox = document.getElementById('err');
+  const fail = (msg) => { errBox.style.display = 'grid'; errBox.textContent = msg; throw new Error(msg); };
+
+  const gl = cvs.getContext('webgl2', { alpha: false, depth: false, stencil: false, antialias: false,
+                                       powerPreference: 'high-performance', preserveDrawingBuffer: true });
+  if (!gl) fail('这个浏览器没有 WebGL2。');
+
+  const P = {
+    cx: -0.8, cy: 0.156,       // the complex parameter the mouse drags
+    zoom: 1.0,
+    iter: 240,
+    palette: 0,
+    auto: true,
+    phase: 0,
+  };
+
+  const PALETTES = [
+    { name: 'GLACIER', c: [[0.02, 0.05, 0.10], [0.06, 0.32, 0.62], [0.35, 0.85, 1.00], [0.92, 0.99, 1.00]] },
+    { name: 'EMBER',   c: [[0.06, 0.02, 0.02], [0.55, 0.12, 0.05], [1.00, 0.55, 0.12], [1.00, 0.96, 0.78]] },
+    { name: 'ULTRA',   c: [[0.04, 0.01, 0.09], [0.34, 0.08, 0.62], [0.85, 0.30, 0.95], [1.00, 0.85, 0.95]] },
+    { name: 'TOXIC',   c: [[0.02, 0.05, 0.03], [0.08, 0.36, 0.16], [0.55, 0.95, 0.35], [0.92, 1.00, 0.70]] },
+  ];
+
+  const VERT = `#version 300 es
+  in vec2 aPos;
+  void main() { gl_Position = vec4(aPos, 0.0, 1.0); }`;
+
+  const FRAG = `#version 300 es
+  precision highp float;
+  uniform vec2 uRes;
+  uniform vec2 uC;
+  uniform float uZoom, uIter, uPhase;
+  uniform vec3 uC0, uC1, uC2, uC3;
+  out vec4 o;
+
+  vec3 ramp(float t) {
+    t = clamp(t, 0.0, 1.0);
+    vec3 c = mix(uC0, uC1, smoothstep(0.0, 0.36, t));
+    c = mix(c, uC2, smoothstep(0.32, 0.72, t));
+    c = mix(c, uC3, smoothstep(0.70, 1.0, t));
+    return c;
+  }
+
+  void main() {
+    // aspect-correct plane centred on the origin
+    vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / min(uRes.x, uRes.y);
+    vec2 z = uv * (2.2 / uZoom);
+    vec2 c = uC;
+
+    float n = 0.0;
+    float esc = 0.0;
+    for (int i = 0; i < 600; i++) {
+      if (float(i) >= uIter) break;
+      // z = z^2 + c
+      float x = z.x * z.x - z.y * z.y + c.x;
+      float y = 2.0 * z.x * z.y + c.y;
+      z = vec2(x, y);
+      if (dot(z, z) > 256.0) { esc = 1.0; break; }
+      n += 1.0;
+    }
+
+    vec3 col;
+    if (esc < 0.5) {
+      col = uC0 * 0.35;                       // inside the set: near-black, faintly tinted
+    } else {
+      // smooth (continuous) escape time — without this you get hard colour bands
+      float ln = log(dot(z, z)) * 0.5;
+      float nu = log(ln / log(2.0)) / log(2.0);
+      float sn = n + 1.0 - nu;                       // 'smooth' is a reserved word in GLSL
+      float t = fract(sn * 0.018 + uPhase);
+      float shade = smoothstep(0.0, 12.0, sn);       // fade the outermost band into the dark
+      col = ramp(t) * (0.25 + 0.85 * shade);
+    }
+
+    // gentle vignette + gamma
+    vec2 p = gl_FragCoord.xy / uRes - 0.5;
+    col *= 1.0 - 0.45 * dot(p, p);
+    col = pow(max(col, 0.0), vec3(0.92));
+    o = vec4(col, 1.0);
+  }`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) fail('shader: ' + gl.getShaderInfoLog(s));
+    return s;
+  }
+  const prog = (() => {
+    const p = gl.createProgram();
+    gl.attachShader(p, compile(gl.VERTEX_SHADER, VERT));
+    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, FRAG));
+    gl.bindAttribLocation(p, 0, 'aPos');
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) fail('link: ' + gl.getProgramInfoLog(p));
+    const u = {};
+    const count = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < count; i++) {
+      const info = gl.getActiveUniform(p, i);
+      u[info.name] = gl.getUniformLocation(p, info.name);
+    }
+    return { p, u };
+  })();
+
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+  let W = 1, H = 1;
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);   // escape-time is fill-rate bound
+    W = Math.floor(innerWidth * dpr);
+    H = Math.floor(innerHeight * dpr);
+    if (cvs.width !== W || cvs.height !== H) { cvs.width = W; cvs.height = H; }
+  }
+  addEventListener('resize', resize, { passive: true });
+
+  function draw() {
+    gl.viewport(0, 0, W, H);
+    gl.useProgram(prog.p);
+    gl.uniform2f(prog.u.uRes, W, H);
+    gl.uniform2f(prog.u.uC, P.cx, P.cy);
+    gl.uniform1f(prog.u.uZoom, P.zoom);
+    gl.uniform1f(prog.u.uIter, P.iter);
+    gl.uniform1f(prog.u.uPhase, P.phase);
+    const pal = PALETTES[P.palette];
+    for (let i = 0; i < 4; i++) gl.uniform3fv(prog.u['uC' + i], pal.c[i]);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+
+  // ---- input: the pointer position *is* c -------------------------------------
+  let pointerC = null;
+
+  function fromPointer(e) {
+    const r = cvs.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width - 0.5;
+    const y = (e.clientY - r.top) / r.height - 0.5;
+    // map the screen onto the interesting region of the c-plane
+    return { x: x * 2.6, y: -y * 2.0 - 0.05 };
+  }
+
+  cvs.addEventListener('pointermove', (e) => {
+    pointerC = fromPointer(e);
+    P.auto = false;
+    el('auto').classList.remove('on');
+  });
+  cvs.addEventListener('pointerdown', (e) => { pointerC = fromPointer(e); });
+
+  cvs.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const k = Math.exp(-e.deltaY * 0.0015);
+    P.zoom = Math.min(800, Math.max(0.5, P.zoom * k));
+    sync();
+  }, { passive: false });
+
+  // ---- UI ---------------------------------------------------------------------
+  const el = (id) => document.getElementById(id);
+
+  const palWrap = el('palettes');
+  PALETTES.forEach((p, i) => {
+    const d = document.createElement('div');
+    d.className = 'sw' + (i === 0 ? ' on' : '');
+    d.style.background = `linear-gradient(90deg, ${p.c.slice(1).map((c) => `rgb(${c.map((v) => Math.round(v * 255)).join(',')})`).join(',')})`;
+    d.onclick = () => {
+      P.palette = i;
+      [...palWrap.children].forEach((c, j) => c.classList.toggle('on', j === i));
+      el('pname').textContent = p.name;
+    };
+    palWrap.appendChild(d);
+  });
+
+  function sync() {
+    el('viter').textContent = P.iter;
+    el('vc').textContent = P.cx.toFixed(3) + ' / ' + P.cy.toFixed(3);
+    el('vzoom').textContent = '×' + P.zoom.toFixed(2);
+  }
+
+  el('iter').oninput = (e) => { P.iter = +e.target.value; sync(); };
+  el('auto').onclick = () => {
+    P.auto = !P.auto;
+    el('auto').classList.toggle('on', P.auto);
+    if (P.auto) pointerC = null;
+  };
+  el('reset').onclick = () => {
+    P.cx = -0.8; P.cy = 0.156; P.zoom = 1.0; P.iter = 240;
+    el('iter').value = P.iter; sync();
+  };
+
+  const panel = el('panel');
+  el('toggle').onclick = () => panel.classList.toggle('collapsed');
+
+  // ---- loop -------------------------------------------------------------------
+  let frames = 0, fpsT = performance.now(), t = 0;
+
+  function frame() {
+    resize();
+    t += 0.008;
+    P.phase += 0.0025;
+
+    if (P.auto) {
+      // drift along a Lissajous curve through the interesting part of the plane
+      P.cx = -0.62 + Math.cos(t * 0.9) * 0.36;
+      P.cy = 0.02 + Math.sin(t * 1.37) * 0.42;
+    } else if (pointerC) {
+      P.cx += (pointerC.x - P.cx) * 0.25;
+      P.cy += (pointerC.y - P.cy) * 0.25;
+    }
+
+    draw();
+    sync();
+    frames++;
+    const now = performance.now();
+    if (now - fpsT > 500) {
+      el('fps').textContent = Math.round(frames * 1000 / (now - fpsT));
+      frames = 0; fpsT = now;
+    }
+    requestAnimationFrame(frame);
+  }
+
+  window.__jl = {
+    P, draw,
+    set(p) { Object.assign(P, p); sync(); },
+    // brightness of the frame, used to check the shader actually ran
+    stats() {
+      draw();
+      const w = 96, h = 96;
+      const px = new Uint8Array(w * h * 4);
+      gl.readPixels((W - w) >> 1, (H - h) >> 1, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      let sum = 0, max = 0;
+      for (let i = 0; i < px.length; i += 4) {
+        const v = (px[i] + px[i + 1] + px[i + 2]) / 3;
+        sum += v; if (v > max) max = v;
+      }
+      return { mean: +(sum / (w * h)).toFixed(1), max: Math.round(max) };
+    },
+  };
+
+  resize();
+  sync();
+  requestAnimationFrame(frame);
+})();
+</script>
+
+<script>
+/* ---- zh/en toggle (inline so the demo stays a single file) ------------------ */
+(() => {
+  const DICT = {
+    zh: { palette: '调色板', iterate: '迭代次数', zoom: '缩放', auto: '自动漂移',
+          reset: '重置', hint: '移动鼠标改变 c · 滚轮缩放' },
+    en: { palette: 'palette', iterate: 'iterations', zoom: 'zoom', auto: 'AUTO',
+          reset: 'RESET', hint: 'move to set c · wheel to zoom' },
+  };
+  const btn = document.getElementById('lang');
+
+  function initialLang() {
+    const q = new URLSearchParams(location.search).get('lang');
+    if (q === 'zh' || q === 'en') return q;
+    try {
+      const saved = localStorage.getItem('webgl-lab.lang');
+      if (saved === 'zh' || saved === 'en') return saved;
+    } catch (e) { /* storage blocked */ }
+    return (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+  }
+
+  let lang = initialLang();
+
+  function apply(l) {
+    lang = l;
+    const d = DICT[l];
+    document.documentElement.lang = l === 'zh' ? 'zh-CN' : 'en';
+    document.querySelectorAll('[data-i18n]').forEach((el) => {
+      const s = d[el.dataset.i18n];
+      if (s == null) return;
+      if (el.dataset.i18nAttr) el.setAttribute(el.dataset.i18nAttr, s);
+      else el.textContent = s;
+    });
+    btn.textContent = l === 'zh' ? 'EN' : '中';
+    btn.title = l === 'zh' ? 'switch to English' : '切换到中文';
+    try { localStorage.setItem('webgl-lab.lang', l); } catch (e) { /* ignore */ }
+  }
+
+  btn.addEventListener('click', () => apply(lang === 'zh' ? 'en' : 'zh'));
+  apply(lang);
+})();
+</script>
+</body>
+</html>

@@ -16,6 +16,9 @@ a single file.
 |---|---|---|
 | **Fluid** | WebGL2 stable fluids you can stir with the mouse | <https://yusiwen.cn/webgl-lab/fluid/> |
 | **Lenia** | continuous cellular life — colonies that grow and colonise the dish | <https://yusiwen.cn/webgl-lab/lenia/> |
+| **Particle Life** | asymmetric pairwise forces; cells, membranes, chases | <https://yusiwen.cn/webgl-lab/particle-life/> |
+| **Reaction** | Gray-Scott reaction-diffusion — coral, labyrinths, worms | <https://yusiwen.cn/webgl-lab/reaction/> |
+| **Julia** | escape-time fractal; the pointer sets `c` | <https://yusiwen.cn/webgl-lab/julia/> |
 
 ---
 
@@ -188,6 +191,85 @@ particles, no advection. Everything you see is that one line.
 - S. Rafler, *Generalization of Conway's Game of Life to a continuous domain — SmoothLife*, 2011.
 - The kernel/growth parameterisation and the creature sets come from Chan's paper and the
   [Lenia repository](https://github.com/Chakazul/Lenia) (MIT).
+
+## Particle Life
+
+[![Particle life](particle-life/assets/screenshot.jpg)](particle-life/index.html)
+
+Live: **<https://yusiwen.cn/webgl-lab/particle-life/>**
+
+![demo](particle-life/assets/demo.gif)
+
+`n` species on a torus, one asymmetric matrix `A` where `A[i][j]` is how much `i` likes `j`.
+For a pair closer than `rMax` (normalised to the shorter side of the viewport):
+
+```
+f(r) = r/beta - 1                            if r < beta          (hard core, always repels)
+f(r) = A[i][j] * (1 - |2r - 1 - beta| / (1 - beta))   otherwise   (a ring that peaks at r = 0.5)
+```
+
+Nothing else. Cells with membranes, chains, and predators chasing prey all come out of the
+matrix. `RANDOM` re-rolls `A` and the whole ecosystem changes.
+
+Neighbour search is a uniform grid rebuilt every frame (counting sort into flat typed
+arrays), so 4 200 particles cost ~4.3 ms of physics plus ~1.8 ms of canvas drawing per frame.
+
+Two notes worth keeping:
+
+- **The first version was a hot gas.** The force scale was ~50× too large: particles crossed
+  the interaction radius in a single frame, so no structure could ever form. A particle-life
+  matrix is a *low*-acceleration system; the fix was scaling the acceleration down and
+  capping speed at 0.55 % of the screen per frame.
+- **Trails instead of clearing.** Fading the previous frame with `rgba(5,7,10,0.22)` plus
+  additive particles gives the phosphor look for free, and hides that particles are 1.5 px.
+
+## Reaction (Gray-Scott)
+
+[![Reaction-diffusion](reaction/assets/screenshot.jpg)](reaction/index.html)
+
+Live: **<https://yusiwen.cn/webgl-lab/reaction/>**
+
+```
+du/dt = Du·∇²u − u·v² + F·(1 − u)
+dv/dt = Dv·∇²v + u·v² − (F + K)·v
+```
+
+Two-channel float ping-pong at 512², three iterations per frame, `Du = 0.16`, `Dv = 0.08`,
+`dt = 1`, and a 9-point Laplacian whose weights sum to zero (centre −1, orthogonal 0.2,
+diagonals 0.05). Only `F` and `K` matter for the shape:
+
+| preset | F | K | pattern |
+|---|---:|---:|---|
+| CORAL | 0.0545 | 0.0620 | dense connected labyrinth |
+| MITOSIS | 0.0367 | 0.0649 | isolated blobs that keep dividing |
+| SPOTS | 0.0300 | 0.0620 | round spots on a lit field |
+| WORMS | 0.0780 | 0.0610 | long thin worms that never close |
+
+Notes:
+
+- **`readPixels(RG, FLOAT)` on an `RG16F` attachment fails silently on ANGLE** — it returns
+  zeros without setting an error you would notice. Health checks read the canvas back as
+  RGBA8 instead, which is always valid.
+- **Colour gain is a trap.** Mapping `v` with a gain of 4.4 pushed every band onto the top
+  palette stop, so the whole field turned cream. At 2.1 the mid stops (the actual colour)
+  survive.
+
+## Julia
+
+[![Julia set](julia/assets/screenshot.jpg)](julia/index.html)
+
+Live: **<https://yusiwen.cn/webgl-lab/julia/>**
+
+One fragment shader, no sim state: iterate `z ← z² + c` and colour by escape time. The
+pointer sets `c`, the wheel zooms, and an idle auto-drift walks `c` along a Lissajous curve
+so the picture never sits still.
+
+- **Smooth colouring:** `n + 1 − log₂(log|z| / log 2)` instead of the raw iteration count —
+  without it you get hard concentric bands.
+- **`smooth` is a reserved word in GLSL.** The shader refused to compile until the variable
+  was renamed; the fragment shader never ran, and the page just looked like a black canvas.
+- Fill-rate bound, so the device pixel ratio is capped at 1.5 and the default is 240
+  iterations; pushing to 600 still runs but drops frames on integrated GPUs.
 
 ## License
 

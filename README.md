@@ -21,6 +21,7 @@ a single file.
 | **Julia** | escape-time fractal; the pointer sets `c` | <https://yusiwen.cn/webgl-lab/julia/> |
 | **Slime** | 262k Physarum agents, one rule each — a transport network | <https://yusiwen.cn/webgl-lab/slime/> |
 | **Blob** | raymarched SDF liquid metal, smooth-min spheres | <https://yusiwen.cn/webgl-lab/blob/> |
+| **Lorenz** | chaotic attractor — 37k particles, one ODE | <https://yusiwen.cn/webgl-lab/lorenz/> |
 
 ---
 
@@ -329,6 +330,37 @@ built out of a horizon line and a ceiling of softbox panels.
 - **`smoothstep` bands beat noise.** Both the panel grid and the horizon are two `smoothstep`
   calls; there is no texture in the file.
 - Raymarching is fill-rate bound: DPR capped at 1.5, ~3.2 ms/frame at 1280×800 on an M4 Pro.
+
+## Lorenz
+
+[![Lorenz attractor](lorenz/assets/screenshot.jpg)](lorenz/index.html)
+
+Live: **<https://yusiwen.cn/webgl-lab/lorenz/>**
+
+![demo](lorenz/assets/demo.gif)
+
+36 864 particles (192² state texture) each integrate the same three equations with midpoint
+RK2, then deposit a point sprite into a 1024² trail canvas that decays by 0.972 per frame:
+
+```
+dx/dt = σ(y − x)          dy/dt = x(ρ − z) − y          dz/dt = x·y − β·z
+```
+
+`ρ`, `σ`, `β` are the panel sliders — move `ρ` from 28 to 40 and the two wings unwind into a
+single spiral; near `ρ ≈ 24` the attractor collapses towards a fixed point. That is the demo.
+
+- **Accumulate in a canvas, but clear it when the projection changes.** The trail canvas holds
+  a *projection*; rotating the camera leaves everything on it in the old orientation, so a drag
+  turns into a double-exposed mess. Clearing on `pointerdown` and decaying at 0.94 while
+  dragging keeps the drag clean without blanking the view.
+- **Deposit is tiny.** 0.0042 per particle per frame against `decay 0.972`: thousands of
+  particles landing on the same pixel saturate an `RGBA16F` target to white within two seconds
+  if you scale this up (the first version used 0.055 and the whole screen went white). The
+  budget is set by `1 − decay`, not by intuition.
+- **Seed on a slab, then forget the slab.** Particles start on a ring around the attractor so
+  the butterfly appears in ~2 s; after 420 warm-up frames the canvas is cleared once, so the
+  opening image shows orbits rather than the seeded ring.
+- Cost 0.5–0.8 ms/frame.
 
 ## License
 

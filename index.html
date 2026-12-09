@@ -42,13 +42,22 @@
     -webkit-background-clip: text; background-clip: text; color: transparent;
   }
   header p { margin: 10px 0 0; color: var(--dim); font-size: 13px; }
-  header nav { display: flex; gap: 18px; }
+  header nav { display: flex; align-items: center; gap: 16px; }
   header nav a {
     color: var(--dim); text-decoration: none; font-size: 12px; letter-spacing: .08em;
     text-transform: uppercase; border-bottom: 1px solid transparent; padding-bottom: 2px;
     transition: color .2s, border-color .2s;
   }
   header nav a:hover { color: var(--text); border-color: var(--line); }
+
+  #lang {
+    font-family: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+    font-size: 11px; letter-spacing: .06em; cursor: pointer;
+    color: var(--dim); background: transparent; padding: 4px 10px;
+    border: 1px solid var(--line); border-radius: 999px;
+    transition: color .2s, border-color .2s, background .2s;
+  }
+  #lang:hover { color: var(--text); border-color: rgba(127, 230, 196, .45); background: rgba(127, 230, 196, .08); }
 
   .grid {
     max-width: 1080px; margin: 0 auto;
@@ -96,9 +105,10 @@
 <header>
   <div>
     <h1 class="mono">webgl lab</h1>
-    <p class="mono">单文件 GPU 玩具 · 无依赖 · 双击就能跑 · 每个目录一份完整实现</p>
+    <p class="mono" data-i18n="subtitle">单文件 GPU 玩具 · 无依赖 · 双击就能跑 · 每个目录一份完整实现</p>
   </div>
   <nav class="mono">
+    <button id="lang" type="button">EN</button>
     <a href="https://github.com/yusiwen/webgl-lab">github</a>
   </nav>
 </header>
@@ -106,10 +116,11 @@
 <main class="grid">
 
   <a class="card" href="fluid/">
-    <img class="shot" src="fluid/assets/screenshot.jpg" alt="流体模拟截图：暗底上橙红色的墨迹被卷成细丝">
+    <img class="shot" src="fluid/assets/screenshot.jpg" data-i18n="fluid.alt" data-i18n-attr="alt"
+         alt="流体模拟截图：暗底上橙红色的墨迹被卷成细丝">
     <div class="body">
       <div class="head"><h2>Fluid</h2><span class="arrow">→</span></div>
-      <p>Stable Fluids：半拉格朗日平流 + 涡量约束 + 20 次 Jacobi 压力投影，染料跑在 1024²，外加带阈值的五级泛光。按下鼠标就能搅。</p>
+      <p data-i18n="fluid.desc">Stable Fluids：半拉格朗日平流 + 涡量约束 + 20 次 Jacobi 压力投影，染料跑在 1024²，外加带阈值的五级泛光。按下鼠标就能搅。</p>
       <div class="tags">
         <span class="tag">webgl2</span><span class="tag">navier-stokes</span><span class="tag">bloom</span>
       </div>
@@ -117,10 +128,11 @@
   </a>
 
   <a class="card" href="lenia/">
-    <img class="shot" src="lenia/assets/screenshot.jpg" alt="Lenia 截图：环面上密排的细胞状结构与发亮的膜">
+    <img class="shot" src="lenia/assets/screenshot.jpg" data-i18n="lenia.alt" data-i18n-attr="alt"
+         alt="Lenia 截图：环面上密排的细胞状结构与发亮的膜">
     <div class="body">
       <div class="head"><h2>Lenia</h2><span class="arrow">→</span></div>
-      <p>连续版生命游戏：环形核卷积 + 光滑生长函数，在环面上迭代。四种参数预设对应四种「物种」，拖一笔就能种出一片菌落。</p>
+      <p data-i18n="lenia.desc">连续版生命游戏：环形核卷积 + 光滑生长函数，在环面上迭代。四种参数预设对应四种「物种」，拖一笔就能种出一片菌落。</p>
       <div class="tags">
         <span class="tag">webgl2</span><span class="tag">cellular</span><span class="tag">emergence</span>
       </div>
@@ -130,9 +142,69 @@
 </main>
 
 <footer class="mono">
-  <span>MIT · 代码与说明：<a href="https://github.com/yusiwen/webgl-lab">yusiwen/webgl-lab</a></span>
-  <span>新玩具 = 新目录 + 一个 index.html</span>
+  <span><span data-i18n="footer.license">MIT · 代码与说明：</span><a href="https://github.com/yusiwen/webgl-lab">yusiwen/webgl-lab</a></span>
+  <span data-i18n="footer.new">新玩具 = 新目录 + 一个 index.html</span>
 </footer>
+
+<script>
+(() => {
+  'use strict';
+
+  const DICT = {
+    zh: {
+      subtitle: '单文件 GPU 玩具 · 无依赖 · 双击就能跑 · 每个目录一份完整实现',
+      'fluid.alt': '流体模拟截图：暗底上橙红色的墨迹被卷成细丝',
+      'fluid.desc': 'Stable Fluids：半拉格朗日平流 + 涡量约束 + 20 次 Jacobi 压力投影，染料跑在 1024²，外加带阈值的五级泛光。按下鼠标就能搅。',
+      'lenia.alt': 'Lenia 截图：环面上密排的细胞状结构与发亮的膜',
+      'lenia.desc': '连续版生命游戏：环形核卷积 + 光滑生长函数，在环面上迭代。四种参数预设对应四种「物种」，拖一笔就能种出一片菌落。',
+      'footer.license': 'MIT · 代码与说明：',
+      'footer.new': '新玩具 = 新目录 + 一个 index.html',
+    },
+    en: {
+      subtitle: 'single-file GPU toys · no dependencies · double-click to run · one complete implementation per folder',
+      'fluid.alt': 'Screenshot of the fluid demo: orange ink on a dark field, pulled into filaments',
+      'fluid.desc': 'Stable Fluids: semi-Lagrangian advection, vorticity confinement, a 20-iteration Jacobi pressure solve, dye at 1024², and a thresholded 5-level bloom. Press and drag to stir.',
+      'lenia.alt': 'Screenshot of the Lenia demo: tightly packed cells with glowing membranes on a torus',
+      'lenia.desc': 'Life on a continuous domain: a ring-kernel convolution plus a smooth growth function, iterated on a torus. Four presets, four species — drag once and a colony grows out of it.',
+      'footer.license': 'MIT · code and notes: ',
+      'footer.new': 'a new toy = a new folder with one index.html',
+    },
+  };
+
+  const btn = document.getElementById('lang');
+
+  // shared across the lab: ?lang=zh|en wins, then the saved choice, then the browser
+  function initialLang() {
+    const q = new URLSearchParams(location.search).get('lang');
+    if (q === 'zh' || q === 'en') return q;
+    try {
+      const saved = localStorage.getItem('webgl-lab.lang');
+      if (saved === 'zh' || saved === 'en') return saved;
+    } catch (e) { /* storage blocked, fall through */ }
+    return (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+  }
+
+  let lang = initialLang();
+
+  function apply(l) {
+    lang = l;
+    const d = DICT[l];
+    document.documentElement.lang = l === 'zh' ? 'zh-CN' : 'en';
+    document.querySelectorAll('[data-i18n]').forEach((el) => {
+      const s = d[el.dataset.i18n];
+      if (s == null) return;
+      if (el.dataset.i18nAttr) el.setAttribute(el.dataset.i18nAttr, s);
+      else el.textContent = s;
+    });
+    btn.textContent = l === 'zh' ? 'EN' : '中';   // the button shows where you'd switch *to*
+    btn.title = l === 'zh' ? 'switch to English' : '切换到中文';
+    try { localStorage.setItem('webgl-lab.lang', l); } catch (e) { /* ignore */ }
+  }
+
+  btn.addEventListener('click', () => apply(lang === 'zh' ? 'en' : 'zh'));
+  apply(lang);
+})();
+</script>
 
 </body>
 </html>

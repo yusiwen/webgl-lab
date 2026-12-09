@@ -70,24 +70,34 @@
     transition: color .15s;
   }
   #back:hover { color: rgba(207, 230, 226, .92); }
+
+  #lang {
+    position: fixed; top: 12px; left: 62px; z-index: 6;
+    font: inherit; font-size: 9.5px; letter-spacing: .12em; text-transform: uppercase;
+    color: rgba(207, 230, 226, .42); background: transparent; cursor: pointer;
+    border: 1px solid rgba(207, 230, 226, .16); border-radius: 999px; padding: 2px 7px;
+    transition: color .15s, border-color .15s;
+  }
+  #lang:hover { color: rgba(207, 230, 226, .95); border-color: rgba(207, 230, 226, .45); }
 </style>
 </head>
 <body>
 <a id="back" href="../">← lab</a>
+<button id="lang" type="button">EN</button>
 <canvas id="c"></canvas>
-<div id="toggle" title="controls">☰</div>
+<div id="toggle" title="controls" data-i18n="controls" data-i18n-attr="title">☰</div>
 <div id="panel">
-  <div class="label">Palette</div>
+  <div class="label" data-i18n="palette">Palette</div>
   <div id="swatches"></div>
-  <div class="row"><div class="head"><span>Swirl</span><b id="v-swirl">30</b></div>
+  <div class="row"><div class="head"><span data-i18n="swirl">Swirl</span><b id="v-swirl">30</b></div>
     <input id="swirl" type="range" min="0" max="60" step="1" value="30"></div>
-  <div class="row"><div class="head"><span>Glow</span><b id="v-glow">1.00</b></div>
+  <div class="row"><div class="head"><span data-i18n="glow">Glow</span><b id="v-glow">1.00</b></div>
     <input id="glow" type="range" min="0" max="2.5" step="0.05" value="1"></div>
-  <div class="row"><div class="head"><span>Turb</span><b id="v-fade">1.35</b></div>
+  <div class="row"><div class="head"><span data-i18n="turb">Turb</span><b id="v-fade">1.35</b></div>
     <input id="fade" type="range" min="0.05" max="3" step="0.05" value="1.35"></div>
-  <button id="clear">Clear</button>
+  <button id="clear" data-i18n="clear">Clear</button>
 </div>
-<div id="hud"><span id="fps">–</span> fps · <span id="res">–</span> · drag to stir</div>
+<div id="hud"><span id="fps">–</span> fps · <span id="res">–</span> · <span data-i18n="hint">drag to stir</span></div>
 <div id="err"></div>
 
 <script>
@@ -745,6 +755,54 @@ function frame(now) {
 resize();
 burst(6);
 requestAnimationFrame(frame);
+</script>
+<script>
+/* ---- zh/en toggle ---------------------------------------------------------
+   Deliberately tiny and duplicated in every demo: each page stays a single
+   self-contained file, and the choice is shared through localStorage. */
+(() => {
+  const DICT = {
+    zh: {
+      palette: '调色板', swirl: '涡量', glow: '泛光', turb: '耗散',
+      clear: '清空', hint: '拖动搅拌', controls: '控制面板',
+    },
+    en: {
+      palette: 'Palette', swirl: 'Swirl', glow: 'Glow', turb: 'Turb',
+      clear: 'Clear', hint: 'drag to stir', controls: 'controls',
+    },
+  };
+  const btn = document.getElementById('lang');
+
+  function initialLang() {
+    const q = new URLSearchParams(location.search).get('lang');
+    if (q === 'zh' || q === 'en') return q;
+    try {
+      const saved = localStorage.getItem('webgl-lab.lang');
+      if (saved === 'zh' || saved === 'en') return saved;
+    } catch (e) { /* storage blocked */ }
+    return (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+  }
+
+  let lang = initialLang();
+
+  function apply(l) {
+    lang = l;
+    const d = DICT[l];
+    document.documentElement.lang = l === 'zh' ? 'zh-CN' : 'en';
+    document.querySelectorAll('[data-i18n]').forEach((el) => {
+      const s = d[el.dataset.i18n];
+      if (s == null) return;
+      if (el.dataset.i18nAttr) el.setAttribute(el.dataset.i18nAttr, s);
+      else el.textContent = s;
+    });
+    btn.textContent = l === 'zh' ? 'EN' : '中';
+    btn.title = l === 'zh' ? 'switch to English' : '切换到中文';
+    try { localStorage.setItem('webgl-lab.lang', l); } catch (e) { /* ignore */ }
+  }
+
+  btn.addEventListener('click', () => apply(lang === 'zh' ? 'en' : 'zh'));
+  apply(lang);
+})();
 </script>
 </body>
 </html>

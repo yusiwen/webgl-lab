@@ -6,6 +6,12 @@ Single-file GPU demos, no build step, no dependencies. Each one is a folder with
 
 <https://yusiwen.cn/webgl-lab/>
 
+Everything is bilingual: the index and both demos carry a `中 / EN` button in the top-left
+corner (`?lang=zh|en` also works). The choice is stored in `localStorage` under
+`webgl-lab.lang`, so it follows you from the index into a demo — and it is duplicated as a
+20-line inline script in each file rather than shared, because a demo must stay runnable as
+a single file.
+
 | demo | what it is | live |
 |---|---|---|
 | **Fluid** | WebGL2 stable fluids you can stir with the mouse | <https://yusiwen.cn/webgl-lab/fluid/> |

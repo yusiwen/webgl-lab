@@ -103,40 +103,50 @@
     transition: color .15s;
   }
   #back:hover { color: rgba(207, 230, 226, .92); }
+
+  #lang {
+    position: fixed; top: 12px; left: 62px; z-index: 6;
+    font: inherit; font-size: 9.5px; letter-spacing: .12em; text-transform: uppercase;
+    color: rgba(207, 230, 226, .42); background: transparent; cursor: pointer;
+    border: 1px solid rgba(207, 230, 226, .16); border-radius: 999px; padding: 2px 7px;
+    transition: color .15s, border-color .15s;
+  }
+  #lang:hover { color: rgba(207, 230, 226, .95); border-color: rgba(207, 230, 226, .45); }
 </style>
 </head>
 <body>
 <a id="back" href="../">← lab</a>
+<button id="lang" type="button">EN</button>
 <canvas id="c"></canvas>
 
 <div id="panel">
-  <div class="row"><span class="label">palette</span><span class="val" id="pname">MOSS</span></div>
+  <div class="row"><span class="label" data-i18n="palette">palette</span><span class="val" id="pname">MOSS</span></div>
   <div id="palettes"></div>
 
-  <div class="row"><span class="label">preset</span></div>
+  <div class="row"><span class="label" data-i18n="preset">preset</span></div>
   <div id="presets"></div>
 
-  <div class="row"><span class="label">mu · 生长中心</span><span class="val" id="vmu"></span></div>
+  <div class="row"><span class="label" data-i18n="mu">MU · growth centre</span><span class="val" id="vmu"></span></div>
   <input type="range" id="mu" min="0.05" max="0.30" step="0.005" value="0.15">
 
-  <div class="row"><span class="label">sigma · 生长宽度</span><span class="val" id="vsig"></span></div>
+  <div class="row"><span class="label" data-i18n="sigma">SIGMA · width</span><span class="val" id="vsig"></span></div>
   <input type="range" id="sig" min="0.005" max="0.06" step="0.001" value="0.017">
 
-  <div class="row"><span class="label">R · 核半径</span><span class="val" id="vr"></span></div>
+  <div class="row"><span class="label" data-i18n="radius">R · kernel radius</span><span class="val" id="vr"></span></div>
   <input type="range" id="rad" min="6" max="20" step="1" value="13">
 
-  <div class="row"><span class="label">speed · 每帧迭代</span><span class="val" id="vsp"></span></div>
+  <div class="row"><span class="label" data-i18n="speed">SPEED · steps/frame</span><span class="val" id="vsp"></span></div>
   <input type="range" id="spd" min="1" max="4" step="1" value="2">
 
   <div id="buttons">
-    <div class="btn" id="seed">SEED</div>
-    <div class="btn" id="rand">RANDOM</div>
-    <div class="btn" id="clear">CLEAR</div>
+    <div class="btn" id="seed" data-i18n="seed">SEED</div>
+    <div class="btn" id="rand" data-i18n="rand">RANDOM</div>
+    <div class="btn" id="clear" data-i18n="clear">CLEAR</div>
   </div>
 </div>
 
 <div id="toggle">☰</div>
-<div id="hud"><b>LENIA</b> · <span id="res">–</span> · <span id="fps">–</span> · drag to seed</div>
+<div id="hud"><b>LENIA</b> · <span id="res">–</span> · <span id="fps">–</span> · <span data-i18n="hint">drag to seed</span></div>
 <div id="err"></div>
 
 <script>
@@ -708,6 +718,55 @@
   autoSeed(4);
   draw();
   requestAnimationFrame(frame);
+})();
+</script>
+<script>
+/* ---- zh/en toggle (kept inline so each demo stays one file; the choice is
+   shared through localStorage under webgl-lab.lang) ---------------------- */
+(() => {
+  const DICT = {
+    zh: {
+      palette: '调色板', preset: '预设',
+      mu: 'μ · 生长中心', sigma: 'σ · 生长宽度', radius: 'R · 核半径', speed: '速度 · 每帧迭代',
+      seed: '播种', rand: '随机', clear: '清空', hint: '拖拽播种',
+    },
+    en: {
+      palette: 'palette', preset: 'preset',
+      mu: 'MU · growth centre', sigma: 'SIGMA · width', radius: 'R · kernel radius', speed: 'SPEED · steps/frame',
+      seed: 'SEED', rand: 'RANDOM', clear: 'CLEAR', hint: 'drag to seed',
+    },
+  };
+  const btn = document.getElementById('lang');
+
+  function initialLang() {
+    const q = new URLSearchParams(location.search).get('lang');
+    if (q === 'zh' || q === 'en') return q;
+    try {
+      const saved = localStorage.getItem('webgl-lab.lang');
+      if (saved === 'zh' || saved === 'en') return saved;
+    } catch (e) { /* storage blocked */ }
+    return (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+  }
+
+  let lang = initialLang();
+
+  function apply(l) {
+    lang = l;
+    const d = DICT[l];
+    document.documentElement.lang = l === 'zh' ? 'zh-CN' : 'en';
+    document.querySelectorAll('[data-i18n]').forEach((el) => {
+      const s = d[el.dataset.i18n];
+      if (s == null) return;
+      if (el.dataset.i18nAttr) el.setAttribute(el.dataset.i18nAttr, s);
+      else el.textContent = s;
+    });
+    btn.textContent = l === 'zh' ? 'EN' : '中';
+    btn.title = l === 'zh' ? 'switch to English' : '切换到中文';
+    try { localStorage.setItem('webgl-lab.lang', l); } catch (e) { /* ignore */ }
+  }
+
+  btn.addEventListener('click', () => apply(lang === 'zh' ? 'en' : 'zh'));
+  apply(lang);
 })();
 </script>
 </body>

@@ -2,6 +2,8 @@
 
 [![Fluid — WebGL2 stable fluids](assets/screenshot.jpg)](index.html)
 
+Live demo: **<https://yusiwen.cn/fluid-webgl/>**
+
 A single-file fluid simulation you can stir with the mouse. Everything runs on the GPU:
 semi-Lagrangian advection, vorticity confinement, a 20-iteration Jacobi pressure solve,
 dye advected at 1024², and a thresholded 5-level bloom. No build step, no dependencies,

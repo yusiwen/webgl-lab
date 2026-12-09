@@ -223,6 +223,18 @@
     </div>
   </a>
 
+  <a class="card" href="galaxy/">
+    <img class="shot" src="galaxy/assets/screenshot.jpg" data-i18n="gx.alt" data-i18n-attr="alt"
+         alt="星系截图：带旋臂与亮核的蓝色星系">
+    <div class="body">
+      <div class="head"><h2>Galaxy</h2><span class="arrow">→</span></div>
+      <p data-i18n="gx.desc">一万颗恒星、一棵四叉树：远处的整团当一个质点算，近处的才逐颗算，O(n²) 于是变成 O(n log n)。按住拖动就是一个额外引力源，看旋臂怎么从引力里长出来。</p>
+      <div class="tags">
+        <span class="tag">barnes-hut</span><span class="tag">quadtree</span><span class="tag">n-body</span>
+      </div>
+    </div>
+  </a>
+
 </main>
 
 <footer class="mono">
@@ -255,6 +267,8 @@
       'lz.desc': '三个方程、三个参数，变成一只蝴蝶。三万七千个粒子各自积分同一条 ODE，谁也不知道下一步去哪，但整体形状死死焊在吸引子上——改一下 ρ，蝴蝶就换个物种。',
       'cl.alt': '布料截图：被风托起的粉色丝绸',
       'cl.desc': '64×44 个质点、三种约束（结构 / 剪切 / 弯曲）：Verlet 积分每一步都在违反约束，再靠松弛把它们揪回来。拽一下布面，丝绸自己会算出该在哪里起皱。',
+      'gx.alt': '星系截图：带旋臂与亮核的蓝色星系',
+      'gx.desc': '一万颗恒星、一棵四叉树：远处的整团当一个质点算，近处的才逐颗算，O(n²) 于是变成 O(n log n)。按住拖动就是一个额外引力源，看旋臂怎么从引力里长出来。',
       'footer.license': 'MIT · 代码与说明：',
       'footer.new': '新玩具 = 新目录 + 一个 index.html',
     },
@@ -278,6 +292,8 @@
       'lz.desc': 'Three equations, three parameters, one butterfly. Thirty-seven thousand particles integrate the same ODE on their own; none of them knows where it goes next, yet the shape is welded to the attractor — nudge rho and the butterfly becomes another species.',
       'cl.alt': 'Screenshot of the cloth demo: pink silk lifted by the wind',
       'cl.desc': '64×44 points and three constraint families (structural, shear, bend). Verlet integration breaks every constraint each step; relaxation pulls them back. Drag the sheet and the silk works out where to crease.',
+      'gx.alt': 'Screenshot of the galaxy demo: a blue spiral with a bright core',
+      'gx.desc': 'Ten thousand stars and a quadtree: a distant clump counts as a single point mass, only nearby stars are summed one by one, so O(n²) becomes O(n log n). Hold and drag to add a gravity source and watch the arms grow out of it.',
       'footer.license': 'MIT · code and notes: ',
       'footer.new': 'a new toy = a new folder with one index.html',
     },

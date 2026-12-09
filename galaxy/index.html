@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Galaxy — Barnes-Hut N-body</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23070a12'/%3E%3Cellipse cx='16' cy='16' rx='12' ry='5' fill='none' stroke='%237cc4ff' stroke-width='2.2' transform='rotate(-18 16 16)'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23ffe6a8'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #04060c;
+    --panel-bg: rgba(14, 18, 30, .62);
+    --panel-line: rgba(170, 200, 255, .16);
+    --text: #dde7f8;
+    --dim: #7d8ca6;
+    --accent: #7cc4ff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; }
+  body {
+    font: 12px/1.45 -apple-system, "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+    color: var(--text); -webkit-font-smoothing: antialiased; touch-action: none;
+  }
+  #c { display: block; width: 100vw; height: 100vh; touch-action: none; cursor: crosshair; }
+
+  #back {
+    position: fixed; top: 14px; left: 16px; z-index: 6;
+    font-size: 10px; letter-spacing: .14em; text-transform: uppercase;
+    color: rgba(221, 231, 248, .40); text-decoration: none; transition: color .15s;
+  }
+  #back:hover { color: rgba(221, 231, 248, .92); }
+
+  #lang {
+    position: fixed; top: 12px; left: 62px; z-index: 6;
+    font: inherit; font-size: 9.5px; letter-spacing: .12em; text-transform: uppercase;
+    color: rgba(221, 231, 248, .42); background: transparent; cursor: pointer;
+    border: 1px solid rgba(221, 231, 248, .16); border-radius: 999px; padding: 2px 7px;
+    transition: color .15s, border-color .15s;
+  }
+  #lang:hover { color: rgba(221, 231, 248, .95); border-color: rgba(221, 231, 248, .45); }
+
+  #panel {
+    position: fixed; top: 16px; right: 16px; width: 236px;
+    background: var(--panel-bg); border: 1px solid var(--panel-line); border-radius: 14px;
+    padding: 14px 14px 12px;
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    box-shadow: 0 18px 50px rgba(0, 0, 0, .5);
+    transition: transform .28s cubic-bezier(.4, 0, .2, 1), opacity .28s;
+    user-select: none;
+  }
+  #panel.collapsed { transform: translateX(calc(100% + 24px)); opacity: 0; pointer-events: none; }
+
+  .row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .label { color: var(--dim); letter-spacing: .1em; text-transform: uppercase; font-size: 9px; }
+  .val { color: var(--accent); font-variant-numeric: tabular-nums; font-size: 10px; }
+
+  #palettes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin: 2px 0 12px; }
+  .sw { height: 16px; border-radius: 4px; cursor: pointer; border: 1px solid rgba(255,255,255,.08); opacity: .55; transition: opacity .15s, transform .15s; }
+  .sw:hover { opacity: .85; }
+  .sw.on { opacity: 1; transform: scale(1.05); box-shadow: 0 0 0 1px var(--accent); }
+
+  input[type=range] {
+    -webkit-appearance: none; appearance: none; width: 100%; height: 2px; margin: 4px 0 10px;
+    background: rgba(170, 200, 255, .22); border-radius: 2px; outline: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 11px; height: 11px; border-radius: 50%;
+    background: var(--accent); box-shadow: 0 0 8px rgba(124, 196, 255, .7); cursor: pointer;
+  }
+  input[type=range]::-moz-range-thumb {
+    width: 11px; height: 11px; border: 0; border-radius: 50%; background: var(--accent);
+  }
+
+  #buttons { display: flex; gap: 5px; margin-top: 4px; }
+  .btn {
+    flex: 1; padding: 6px 0; text-align: center; cursor: pointer; font-size: 10px;
+    letter-spacing: .1em; color: var(--text); border: 1px solid var(--panel-line); border-radius: 7px;
+    transition: background .15s, border-color .15s;
+  }
+  .btn:hover { background: rgba(124, 196, 255, .12); border-color: rgba(124, 196, 255, .4); }
+  .btn.on { color: #05080f; background: var(--accent); border-color: var(--accent); font-weight: 600; }
+
+  #toggle {
+    position: fixed; top: 16px; right: 16px; width: 30px; height: 30px; z-index: 5;
+    display: grid; place-items: center; cursor: pointer; color: var(--dim);
+    border: 1px solid transparent; border-radius: 8px;
+    transition: transform .28s cubic-bezier(.4,0,.2,1), color .15s;
+  }
+  #toggle:hover { color: var(--text); border-color: var(--panel-line); }
+  #panel:not(.collapsed) ~ #toggle { transform: translateX(-246px); }
+
+  #hud {
+    position: fixed; left: 16px; bottom: 14px; pointer-events: none;
+    color: var(--dim); letter-spacing: .06em; text-transform: uppercase; font-size: 10px;
+  }
+  #hud b { color: var(--text); font-weight: 500; }
+
+  #err {
+    position: fixed; inset: 0; display: none; place-content: center; padding: 40px;
+    background: rgba(4, 6, 12, .94); color: #ff9a9a; white-space: pre-wrap; z-index: 20;
+    font-size: 12px; line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+<a id="back" href="../">← lab</a>
+<button id="lang" type="button">EN</button>
+<canvas id="c"></canvas>
+
+<div id="panel">
+  <div class="row"><span class="label" data-i18n="palette">palette</span><span class="val" id="pname">DEEP FIELD</span></div>
+  <div id="palettes"></div>
+
+  <div class="row"><span class="label" data-i18n="bodies">bodies</span><span class="val" id="vn"></span></div>
+  <input type="range" id="nb" min="1000" max="16000" step="1000" value="10000">
+
+  <div class="row"><span class="label" data-i18n="theta">θ accuracy</span><span class="val" id="vth"></span></div>
+  <input type="range" id="theta" min="0.2" max="1.2" step="0.05" value="0.95">
+
+  <div class="row"><span class="label" data-i18n="spin">rotation</span><span class="val" id="vsp"></span></div>
+  <input type="range" id="spd" min="0" max="2" step="0.05" value="1">
+
+  <div class="row"><span class="label" data-i18n="tilt">tilt</span><span class="val" id="vtl"></span></div>
+  <input type="range" id="tilt" min="0" max="1" step="0.02" value="0.35">
+
+  <div class="row"><span class="label" data-i18n="trail">trail</span><span class="val" id="vtr"></span></div>
+  <input type="range" id="tr" min="0.80" max="0.98" step="0.005" value="0.950">
+
+  <div id="buttons">
+    <div class="btn" id="reseed" data-i18n="reseed">RESEED</div>
+  </div>
+</div>
+
+<div id="toggle">☰</div>
+<div id="hud"><b>GALAXY</b> · <span id="info">–</span> · <span id="fps">–</span> fps · <span data-i18n="hint">drag to pull</span></div>
+<div id="err"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const cvs = document.getElementById('c');
+  const errBox = document.getElementById('err');
+  const fail = (msg) => { errBox.style.display = 'grid'; errBox.textContent = msg; throw new Error(msg); };
+
+  const gl = cvs.getContext('webgl2', { alpha: false, depth: false, stencil: false, antialias: false,
+                                       powerPreference: 'high-performance', preserveDrawingBuffer: true });
+  if (!gl) fail('这个浏览器没有 WebGL2。');
+  if (!gl.getExtension('EXT_color_buffer_float')) fail('缺少 EXT_color_buffer_float：无法渲染到浮点纹理。');
+  gl.getExtension('OES_texture_float_linear');
+
+  const MAXN = 16384;
+  const CANVAS = 1024, CANVAS_TEXEL = 1 / CANVAS;
+
+  // ---- bodies ------------------------------------------------------------------
+  const bx = new Float32Array(MAXN), by = new Float32Array(MAXN);
+  const bvx = new Float32Array(MAXN), bvy = new Float32Array(MAXN);
+  const bax = new Float32Array(MAXN), bay = new Float32Array(MAXN);
+  const bm = new Float32Array(MAXN);
+  const bspeed = new Float32Array(MAXN);      // radial position, drives the colour ramp
+  let N = 10000;
+
+  const P = {
+    n: 10000, theta: 0.95, speed: 1.0, tilt: 0.35, decay: 0.950, palette: 0, G: 1.0,
+  };
+
+  const PALETTES = [
+    { name: 'DEEP FIELD', c: [[0.12, 0.24, 0.58], [0.30, 0.58, 0.95], [0.78, 0.88, 1.00], [1.00, 0.90, 0.70]] },
+    { name: 'EMBER',      c: [[0.30, 0.06, 0.03], [0.80, 0.26, 0.06], [1.00, 0.62, 0.22], [1.00, 0.96, 0.82]] },
+    { name: 'ROSE',       c: [[0.28, 0.06, 0.28], [0.70, 0.20, 0.58], [0.98, 0.55, 0.78], [1.00, 0.92, 0.96]] },
+    { name: 'MINT',       c: [[0.03, 0.22, 0.26], [0.10, 0.55, 0.50], [0.50, 0.95, 0.82], [0.92, 1.00, 0.96]] },
+  ];
+
+  // ---- seeding: an exponential disk already on (roughly) circular orbits --------
+  let spiralPhase = 0;
+
+  function seed() {
+    N = P.n;
+    const totalMass = 1.0;
+    const scale = 0.34;                    // disk scale length
+    const spin = 0.55 * Math.sign(P.speed || 1) * (P.speed < 0.01 ? 1 : 1);
+
+    for (let i = 0; i < N; i++) {
+      // exponential radial profile, truncated
+      let r;
+      do { r = -Math.log(1 - Math.random()) * scale; } while (r > 1.6);
+      const a = Math.random() * Math.PI * 2;
+      // two-armed density wave so the start already has something to fall into
+      const arm = 1 + 0.35 * Math.cos(2 * (a - r * 3.2));
+      if (Math.random() > arm / 1.35) { i--; continue; }
+
+      bx[i] = Math.cos(a) * r;
+      by[i] = Math.sin(a) * r;
+      bm[i] = totalMass / N;
+
+      // circular speed for the enclosed mass of the same profile
+      const x = r / scale;
+      const enc = 1 - (1 + x) * Math.exp(-x);
+      const v = Math.sqrt(P.G * totalMass * Math.max(enc, 0.05) / Math.max(r, 0.02)) * spin;
+      bvx[i] = -Math.sin(a) * v * 0.98 + (Math.random() - 0.5) * 0.01;
+      bvy[i] = Math.cos(a) * v * 0.98 + (Math.random() - 0.5) * 0.01;
+      bax[i] = 0; bay[i] = 0;
+    }
+    clearCanvas();
+    // accelerations for the very first half-kick (also re-primes after a reseed)
+    buildTree();
+    computeForces(0, 0, 0);
+  }
+
+  // ---- Barnes-Hut quadtree -----------------------------------------------------
+  // nodes live in typed arrays; children are 4 slots per node, -1 = empty
+  const MAXNODES = MAXN * 4 + 64;
+  const nMass = new Float32Array(MAXNODES);
+  const nComX = new Float32Array(MAXNODES), nComY = new Float32Array(MAXNODES);
+  const nCx = new Float32Array(MAXNODES), nCy = new Float32Array(MAXNODES);
+  const nHalf = new Float32Array(MAXNODES);
+  const nBody = new Int32Array(MAXNODES);       // leaf body index, -1 if empty
+  const nChild = new Int32Array(MAXNODES * 4);
+  let nodeCount = 0;
+  let rootHalf = 2.0;
+
+  function newNode(cx, cy, half) {
+    const i = nodeCount++;
+    if (i >= MAXNODES) fail('四叉树节点池溢出。');
+    nMass[i] = 0; nComX[i] = 0; nComY[i] = 0;
+    nCx[i] = cx; nCy[i] = cy; nHalf[i] = half;
+    nBody[i] = -1;
+    nChild[i * 4] = -1; nChild[i * 4 + 1] = -1; nChild[i * 4 + 2] = -1; nChild[i * 4 + 3] = -1;
+    return i;
+  }
+
+  function buildTree() {
+    nodeCount = 0;
+    rootHalf = 2.2;
+    newNode(0, 0, rootHalf);
+
+    const stack = [];
+    for (let b = 0; b < N; b++) {
+      const px = bx[b], py = by[b], pm = bm[b];
+      let node = 0;
+      // walk down, subdividing when we hit a leaf that already holds a body
+      for (;;) {
+        if (nBody[node] < 0 && nChild[node * 4] < 0) {
+          nBody[node] = b;
+          break;
+        }
+        if (nBody[node] >= 0 && nHalf[node] > 1e-4) {
+          // split: push the sitting body one level down
+          const other = nBody[node];
+          nBody[node] = -1;
+          const q0 = (bx[other] > nCx[node]) ? 1 : 0;
+          const q1 = (by[other] > nCy[node]) ? 2 : 0;
+          const c = newNode(nCx[node] + (q0 ? nHalf[node] * 0.5 : -nHalf[node] * 0.5),
+                            nCy[node] + (q1 ? nHalf[node] * 0.5 : -nHalf[node] * 0.5),
+                            nHalf[node] * 0.5);
+          nChild[node * 4 + q0 + q1] = c;
+          nBody[c] = other;
+          continue;
+        }
+        const q0 = (px > nCx[node]) ? 1 : 0;
+        const q1 = (py > nCy[node]) ? 2 : 0;
+        const slot = node * 4 + q0 + q1;
+        if (nChild[slot] < 0) {
+          const c = newNode(nCx[node] + (q0 ? nHalf[node] * 0.5 : -nHalf[node] * 0.5),
+                            nCy[node] + (q1 ? nHalf[node] * 0.5 : -nHalf[node] * 0.5),
+                            nHalf[node] * 0.5);
+          nChild[slot] = c;
+          nBody[c] = b;
+          break;
+        }
+        node = nChild[slot];
+      }
+    }
+    // aggregate mass and centre of mass bottom-up (iterative post-order)
+    stack.length = 0;
+    stack.push(0);
+    const order = [];
+    while (stack.length) {
+      const n = stack.pop();
+      order.push(n);
+      for (let k = 0; k < 4; k++) {
+        const c = nChild[n * 4 + k];
+        if (c >= 0) stack.push(c);
+      }
+    }
+    for (let i = order.length - 1; i >= 0; i--) {
+      const n = order[i];
+      if (nBody[n] >= 0) {
+        nMass[n] = bm[nBody[n]];
+        nComX[n] = bx[nBody[n]];
+        nComY[n] = by[nBody[n]];
+      } else {
+        let m = 0, cx = 0, cy = 0;
+        for (let k = 0; k < 4; k++) {
+          const c = nChild[n * 4 + k];
+          if (c < 0) continue;
+          m += nMass[c];
+          cx += nComX[c] * nMass[c];
+          cy += nComY[c] * nMass[c];
+        }
+        nMass[n] = m;
+        nComX[n] = m > 0 ? cx / m : nCx[n];
+        nComY[n] = m > 0 ? cy / m : nCy[n];
+      }
+    }
+  }
+
+  const stackBuf = new Int32Array(8192);
+
+  function computeForces(pxExtra, pyExtra, extraMass) {
+    const theta2 = P.theta * P.theta;
+    const eps2 = 0.0025;
+    for (let b = 0; b < N; b++) {
+      const px = bx[b], py = by[b];
+      let ax = 0, ay = 0;
+
+      let sp = 0;
+      stackBuf[sp++] = 0;
+      while (sp > 0) {
+        const n = stackBuf[--sp];
+        const m = nMass[n];
+        if (m <= 0) continue;
+        const dx = nComX[n] - px, dy = nComY[n] - py;
+        const d2 = dx * dx + dy * dy + eps2;
+        const isLeaf = nChild[n * 4] < 0 && nChild[n * 4 + 1] < 0 && nChild[n * 4 + 2] < 0 && nChild[n * 4 + 3] < 0;
+        const size = nHalf[n] * 2;
+        if (isLeaf || size * size < theta2 * d2) {
+          if (isLeaf && nBody[n] === b) continue;
+          const inv = 1 / Math.sqrt(d2);
+          const f = P.G * m * inv * inv * inv;
+          ax += dx * f; ay += dy * f;
+        } else {
+          for (let k = 0; k < 4; k++) {
+            const c = nChild[n * 4 + k];
+            if (c >= 0) stackBuf[sp++] = c;
+          }
+        }
+      }
+
+      // the pointer acts as a temporary extra mass
+      if (extraMass > 0) {
+        const dx = pxExtra - px, dy = pyExtra - py;
+        const d2 = dx * dx + dy * dy + 0.01;
+        const inv = 1 / Math.sqrt(d2);
+        const f = P.G * extraMass * inv * inv * inv;
+        ax += dx * f; ay += dy * f;
+      }
+
+      bax[b] = ax; bay[b] = ay;
+    }
+  }
+
+  // leapfrog: kick-drift-kick, second order and cheap
+  const DT = 0.012;
+
+  // velocity Verlet with ONE tree build and ONE force evaluation per step: the
+  // accelerations computed here are reused for the half-kick at the start of the
+  // next step. Two builds per step (the textbook KDK form) doubled the cost for
+  // no visible improvement.
+  function integrate(sub) {
+    const dt = DT * P.speed / sub;
+    for (let s = 0; s < sub; s++) {
+      for (let i = 0; i < N; i++) {
+        bvx[i] += bax[i] * dt * 0.5;
+        bvy[i] += bay[i] * dt * 0.5;
+        bx[i] += bvx[i] * dt;
+        by[i] += bvy[i] * dt;
+        // keep the galaxy from evaporating off-screen
+        if (bx[i] * bx[i] + by[i] * by[i] > 9.0) {
+          bx[i] *= 0.6; by[i] *= 0.6; bvx[i] *= 0.6; bvy[i] *= 0.6;
+        }
+      }
+      buildTree();
+      computeForces(pointer.wx, pointer.wy, pointer.amt * 0.02);
+      for (let i = 0; i < N; i++) {
+        bvx[i] += bax[i] * dt * 0.5;
+        bvy[i] += bay[i] * dt * 0.5;
+      }
+    }
+  }
+
+  // ---- GL ----------------------------------------------------------------------
+  const VERT_DEPOSIT = `#version 300 es
+  precision highp float;
+  in vec2 aPos;      // world position
+  in float aSpeed;   // normalised orbital speed
+  uniform float uTilt, uZoom, uAspect;
+  out float vSpeed;
+  void main() {
+    vec2 p = vec2(aPos.x, aPos.y * uTilt) * uZoom * 0.60;
+    gl_Position = vec4(p.x / uAspect, p.y, 0.0, 1.0);
+    gl_PointSize = 1.7;
+    vSpeed = aSpeed;
+  }`;
+
+  const FRAG_DEPOSIT = `#version 300 es
+  precision highp float;
+  in float vSpeed;
+  uniform float uAmount;
+  out vec4 o;
+  void main() { o = vec4(uAmount, uAmount * vSpeed, 0.0, 1.0); }`;
+
+  const VERT_QUAD = `#version 300 es
+  in vec2 aPos;
+  out vec2 vUv;
+  void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }`;
+
+  const FRAG_DECAY = `#version 300 es
+  precision highp float;
+  in vec2 vUv;
+  uniform sampler2D uCanvas;
+  uniform float uDecay;
+  out vec4 o;
+  void main() { o = texture(uCanvas, vUv) * uDecay; }`;
+
+  const FRAG_DISPLAY = `#version 300 es
+  precision highp float;
+  in vec2 vUv;
+  uniform sampler2D uCanvas;
+  uniform float uGain;
+  uniform vec3 uC0, uC1, uC2, uC3;
+  out vec4 o;
+  vec3 ramp(float t) {
+    t = clamp(t, 0.0, 1.0);
+    vec3 c = mix(uC0, uC1, smoothstep(0.0, 0.42, t));
+    c = mix(c, uC2, smoothstep(0.40, 0.82, t));
+    c = mix(c, uC3, smoothstep(0.80, 1.0, t));
+    return c;
+  }
+  void main() {
+    vec2 s = texture(uCanvas, vUv).rg;
+    float spd = s.g / max(s.r, 1e-4);          // mean speed where this pixel got hit
+    // exp() saturates softly; smoothstep() clips to a flat plateau and the core
+    // turns into a hard-edged white square
+    float dens = 1.0 - exp(-s.r * uGain);
+
+    vec3 col = ramp(clamp(spd, 0.0, 1.0)) * dens;
+    col += ramp(0.99) * 0.30 * pow(dens, 3.0);                   // dense cores go white
+    col *= 1.0 - 0.55 * dot(vUv - 0.5, vUv - 0.5);
+    col = col / (1.0 + 0.14 * col);
+    o = vec4(pow(max(col, 0.0), vec3(0.4545)), 1.0);
+  }`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) fail('shader: ' + gl.getShaderInfoLog(s) + '\n' + src.slice(0, 300));
+    return s;
+  }
+  function program(vs, fs, attribs) {
+    const p = gl.createProgram();
+    gl.attachShader(p, compile(gl.VERTEX_SHADER, vs));
+    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+    (attribs || []).forEach((n, i) => gl.bindAttribLocation(p, i, n));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) fail('link: ' + gl.getProgramInfoLog(p));
+    const u = {};
+    const count = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < count; i++) {
+      const info = gl.getActiveUniform(p, i);
+      u[info.name] = gl.getUniformLocation(p, info.name);
+    }
+    return { p, u };
+  }
+
+  const progDeposit = program(VERT_DEPOSIT, FRAG_DEPOSIT, ['aPos', 'aSpeed']);
+  const progDecay = program(VERT_QUAD, FRAG_DECAY, ['aPos']);
+  const progDisplay = program(VERT_QUAD, FRAG_DISPLAY, ['aPos']);
+
+  function makeTex(w, h, internal, filter) {
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, gl.RGBA, gl.FLOAT, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  }
+  function makeFBO(tex) {
+    const f = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) fail('浮点 framebuffer 不可用。');
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return f;
+  }
+  const trail = [
+    (() => { const t = makeTex(CANVAS, CANVAS, gl.RGBA16F, gl.LINEAR); return { tex: t, fbo: makeFBO(t) }; })(),
+    (() => { const t = makeTex(CANVAS, CANVAS, gl.RGBA16F, gl.LINEAR); return { tex: t, fbo: makeFBO(t) }; })(),
+  ];
+  let cur = 0;
+
+  const quadBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
+
+  const vaoQuad = gl.createVertexArray();
+  gl.bindVertexArray(vaoQuad);
+  gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+  const posBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, MAXN * 2 * 4, gl.DYNAMIC_DRAW);
+
+  const speedBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, speedBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, MAXN * 4, gl.DYNAMIC_DRAW);
+
+  const vaoPoints = gl.createVertexArray();
+  gl.bindVertexArray(vaoPoints);
+  gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, speedBuf);
+  gl.enableVertexAttribArray(1);
+  gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 0, 0);
+
+  function bind(unit, tex) {
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+  }
+  function drawQuad() {
+    gl.bindVertexArray(vaoQuad);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+
+  function clearCanvas() {
+    for (const t of trail) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
+      gl.clearColor(0, 0, 0, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  // ---- upload + deposit --------------------------------------------------------
+  let W = 1, H = 1, zoom = 1.0;
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+    W = Math.floor(innerWidth * dpr);
+    H = Math.floor(innerHeight * dpr);
+    if (cvs.width !== W || cvs.height !== H) { cvs.width = W; cvs.height = H; }
+  }
+  addEventListener('resize', resize, { passive: true });
+
+  const posArr = new Float32Array(MAXN * 2);
+
+  function deposit() {
+    // tint by orbital radius, not speed: inside the disk every star moves at a
+    // comparable speed, so a speed ramp gives one flat colour for the whole galaxy
+    for (let i = 0; i < N; i++) {
+      const r = Math.hypot(bx[i], by[i]);
+      bspeed[i] = 1 - Math.min(1, r / 1.5);
+      posArr[i * 2] = bx[i];
+      posArr[i * 2 + 1] = by[i];
+    }
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, posArr.subarray(0, N * 2));
+    gl.bindBuffer(gl.ARRAY_BUFFER, speedBuf);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, bspeed.subarray(0, N));
+
+    const dst = 1 - cur;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, trail[dst].fbo);
+    gl.viewport(0, 0, CANVAS, CANVAS);
+    gl.useProgram(progDecay.p);
+    bind(0, trail[cur].tex); gl.uniform1i(progDecay.u.uCanvas, 0);
+    gl.uniform1f(progDecay.u.uDecay, P.decay);
+    drawQuad();
+
+    gl.useProgram(progDeposit.p);
+    gl.uniform1f(progDeposit.u.uTilt, 0.35 + P.tilt * 0.65);
+    gl.uniform1f(progDeposit.u.uZoom, zoom);
+    gl.uniform1f(progDeposit.u.uAspect, W / H);
+    gl.uniform1f(progDeposit.u.uAmount, 0.0105);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.bindVertexArray(vaoPoints);
+    gl.drawArrays(gl.POINTS, 0, N);
+    gl.disable(gl.BLEND);
+
+    cur = dst;
+  }
+
+  function draw() {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, W, H);
+    gl.useProgram(progDisplay.p);
+    bind(0, trail[cur].tex); gl.uniform1i(progDisplay.u.uCanvas, 0);
+    gl.uniform1f(progDisplay.u.uGain, 2.1);
+    const pal = PALETTES[P.palette];
+    for (let i = 0; i < 4; i++) gl.uniform3fv(progDisplay.u['uC' + i], pal.c[i]);
+    drawQuad();
+  }
+
+  // ---- input -------------------------------------------------------------------
+  const pointer = { wx: 0, wy: 0, amt: 0 };
+  let dragging = false;
+
+  function toWorld(e) {
+    const r = cvs.getBoundingClientRect();
+    const x = ((e.clientX - r.left) / r.width) * 2 - 1;
+    const y = 1 - ((e.clientY - r.top) / r.height) * 2;
+    const aspect = r.width / r.height;
+    return { x: (x * aspect) / (0.60 * zoom), y: y / ((0.35 + P.tilt * 0.65) * 0.60 * zoom) };
+  }
+
+  cvs.addEventListener('pointerdown', (e) => {
+    try { cvs.setPointerCapture(e.pointerId); } catch (err) { /* synthetic pointer */ }
+    dragging = true;
+    const w = toWorld(e);
+    pointer.wx = w.x; pointer.wy = w.y; pointer.amt = 1;
+  });
+  cvs.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const w = toWorld(e);
+    pointer.wx = w.x; pointer.wy = w.y; pointer.amt = 1;
+  });
+  const stop = () => { dragging = false; };
+  cvs.addEventListener('pointerup', stop);
+  cvs.addEventListener('pointercancel', stop);
+  cvs.addEventListener('pointerleave', stop);
+
+  cvs.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    zoom = Math.min(4, Math.max(0.4, zoom * Math.exp(-e.deltaY * 0.0012)));
+  }, { passive: false });
+
+  // ---- UI ---------------------------------------------------------------------
+  const el = (id) => document.getElementById(id);
+
+  const palWrap = el('palettes');
+  PALETTES.forEach((p, i) => {
+    const d = document.createElement('div');
+    d.className = 'sw' + (i === 0 ? ' on' : '');
+    d.style.background = `linear-gradient(90deg, ${p.c.slice(1).map((c) => `rgb(${c.map((v) => Math.round(v * 255)).join(',')})`).join(',')})`;
+    d.onclick = () => {
+      P.palette = i;
+      [...palWrap.children].forEach((c, j) => c.classList.toggle('on', j === i));
+      el('pname').textContent = p.name;
+    };
+    palWrap.appendChild(d);
+  });
+
+  function sync() {
+    el('vn').textContent = P.n.toLocaleString('en-US');
+    el('vth').textContent = P.theta.toFixed(2);
+    el('vsp').textContent = P.speed.toFixed(2);
+    el('vtl').textContent = Math.round((0.35 + P.tilt * 0.65) * 100) + '%';
+    el('vtr').textContent = P.decay.toFixed(3);
+  }
+
+  el('nb').oninput = (e) => { P.n = +e.target.value; sync(); seed(); };
+  el('theta').oninput = (e) => { P.theta = +e.target.value; sync(); };
+  el('spd').oninput = (e) => { P.speed = +e.target.value; sync(); };
+  el('tilt').oninput = (e) => { P.tilt = +e.target.value; sync(); };
+  el('tr').oninput = (e) => { P.decay = +e.target.value; sync(); };
+  el('reseed').onclick = () => seed();
+
+  const panel = el('panel');
+  el('toggle').onclick = () => panel.classList.toggle('collapsed');
+
+  // ---- loop -------------------------------------------------------------------
+  let frames = 0, fpsT = performance.now();
+  const SUB = 2;
+
+  function advance() {
+    integrate(SUB);
+    if (!dragging) pointer.amt *= 0.88;
+    deposit();
+  }
+
+  function loop() {
+    resize();
+    advance();
+    draw();
+    frames++;
+    const now = performance.now();
+    if (now - fpsT > 500) {
+      el('fps').textContent = Math.round(frames * 1000 / (now - fpsT));
+      frames = 0; fpsT = now;
+    }
+    requestAnimationFrame(loop);
+  }
+
+  el('info').textContent = '10,000';
+
+  window.__gx = {
+    P, seed, advance, draw,
+    set(p) { Object.assign(P, p); sync(); },
+    warm(n) { for (let i = 0; i < n; i++) advance(); draw(); },
+    // total mass and angular momentum are the invariants worth watching
+    stats() {
+      let mtot = 0, lz = 0, r2 = 0, maxR = 0;
+      for (let i = 0; i < N; i++) {
+        mtot += bm[i];
+        lz += bm[i] * (bx[i] * bvy[i] - by[i] * bvx[i]);
+        const r = Math.hypot(bx[i], by[i]);
+        r2 += r * r;
+        if (r > maxR) maxR = r;
+      }
+      el('info').textContent = N.toLocaleString('en-US');
+      return {
+        N, mass: +mtot.toFixed(3), Lz: +lz.toFixed(3),
+        rms: +Math.sqrt(r2 / N).toFixed(3), maxR: +maxR.toFixed(2),
+      };
+    },
+    // Barnes-Hut cost vs. direct summation, measured on the same 4000 bodies
+    bench(n) {
+      const t0 = performance.now();
+      for (let i = 0; i < n; i++) buildTree();
+      const tree = (performance.now() - t0) / n;
+      const t1 = performance.now();
+      for (let i = 0; i < n; i++) computeForces(0, 0, 0);
+      const force = (performance.now() - t1) / n;
+      return { build: +tree.toFixed(2), force: +force.toFixed(2), ms: +(tree + force).toFixed(2), nodes: nodeCount };
+    },
+    stats2: null,
+  };
+
+  resize();
+  sync();
+  seed();
+  for (let i = 0; i < 90; i++) advance();   // let the disk wind up before the first paint
+  draw();
+  requestAnimationFrame(loop);
+})();
+</script>
+
+<script>
+/* ---- zh/en toggle (inline so the demo stays a single file) ------------------ */
+(() => {
+  const DICT = {
+    zh: { palette: '调色板', bodies: '恒星数', theta: 'θ 精度', spin: '时间流速',
+          tilt: '倾角', trail: '拖尾', reseed: '重新成团', hint: '拖动吸引恒河' },
+    en: { palette: 'palette', bodies: 'bodies', theta: 'θ accuracy', spin: 'time scale',
+          tilt: 'tilt', trail: 'trail', reseed: 'RESEED', hint: 'drag to pull' },
+  };
+  const btn = document.getElementById('lang');
+
+  function initialLang() {
+    const q = new URLSearchParams(location.search).get('lang');
+    if (q === 'zh' || q === 'en') return q;
+    try {
+      const saved = localStorage.getItem('webgl-lab.lang');
+      if (saved === 'zh' || saved === 'en') return saved;
+    } catch (e) { /* storage blocked */ }
+    return (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+  }
+
+  let lang = initialLang();
+
+  function apply(l) {
+    lang = l;
+    const d = DICT[l];
+    document.documentElement.lang = l === 'zh' ? 'zh-CN' : 'en';
+    document.querySelectorAll('[data-i18n]').forEach((el) => {
+      const s = d[el.dataset.i18n];
+      if (s == null) return;
+      if (el.dataset.i18nAttr) el.setAttribute(el.dataset.i18nAttr, s);
+      else el.textContent = s;
+    });
+    btn.textContent = l === 'zh' ? 'EN' : '中';
+    btn.title = l === 'zh' ? '切换成英文' : '切换到中文';
+    try { localStorage.setItem('webgl-lab.lang', l); } catch (e) { /* ignore */ }
+  }
+
+  btn.addEventListener('click', () => apply(lang === 'zh' ? 'en' : 'zh'));
+  apply(lang);
+})();
+</script>
+</body>
+</html>

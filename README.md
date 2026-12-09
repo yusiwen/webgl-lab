@@ -23,6 +23,7 @@ a single file.
 | **Blob** | raymarched SDF liquid metal, smooth-min spheres | <https://yusiwen.cn/webgl-lab/blob/> |
 | **Lorenz** | chaotic attractor — 37k particles, one ODE | <https://yusiwen.cn/webgl-lab/lorenz/> |
 | **Cloth** | Verlet + constraint relaxation, drag it around | <https://yusiwen.cn/webgl-lab/cloth/> |
+| **Galaxy** | Barnes-Hut N-body — 10k stars, O(n log n) | <https://yusiwen.cn/webgl-lab/galaxy/> |
 
 ---
 
@@ -397,5 +398,45 @@ come from finite differences on the grid; the surface is shaded two-sided.
   still at every slider position.
 - Physics costs ~2 ms/frame for 2 816 points × 6 iterations in plain JS; the GPU only draws.
 
-## License
-MIT — see [LICENSE](LICENSE).
+## Galaxy (Barnes-Hut N-body)
+
+[![Galaxy](galaxy/assets/screenshot.jpg)](galaxy/index.html)
+
+Live: **<https://yusiwen.cn/webgl-lab/galaxy/>**
+
+![demo](galaxy/assets/demo.gif)
+
+10 000 stars on circular orbits in an exponential disk, integrated with velocity Verlet. The
+only interesting part is the force evaluation:
+
+```
+open a quadtree node; d = distance to its centre of mass
+if (nodeSize / d < θ)  treat it as one point mass      // 20 000 nodes -> a few hundred
+else                   descend into its four children
+```
+
+θ = 0.95 leaves ~150 nodes visited per star instead of 10 000. The tree lives in flat typed
+arrays (`nMass`, `nComX/Y`, `nCx/Y`, `nHalf`, `nBody`, `nChild` with four slots per node),
+built in one pass and aggregated bottom-up in reverse BFS order — no objects, no allocation
+per frame.
+
+| θ | build | force | total, 10k stars |
+|---|---:|---:|---:|
+| 0.70 | 0.9 ms | 7.1 ms | 8.0 ms |
+| 0.95 | 0.9 ms | 4.7 ms | 5.6 ms |
+| 1.15 | 0.8 ms | 3.2 ms | 4.0 ms |
+
+- **One tree build and one force evaluation per step, not two.** The textbook
+  kick-drift-kick needs a fresh force after the drift; reusing the accelerations for the next
+  step's opening half-kick is the same second-order scheme for half the cost. Doing it the
+  book way doubled the frame time for no visible difference.
+- **`smoothstep` on density makes a white square.** The core saturates, `smoothstep(0.7, 1.6, d)`
+  clips it to a flat plateau and the brightest object in the scene becomes a rectangle. Mapping
+  through `1 - exp(-d)` saturates softly and keeps a round core.
+- **Tint by orbital radius, not by speed.** Inside a disk every star moves at a comparable
+  speed, so a speed ramp paints the whole galaxy one colour; radius gives the warm-centre /
+  cool-arms look for free.
+- The pointer is just an extra point mass (0.02 of the total) added inside `computeForces` — no
+  special case elsewhere in the loop.
+
+## LicenseMIT — see [LICENSE](LICENSE).

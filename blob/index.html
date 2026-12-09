@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Blob — SDF 光线步进</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23070a0d'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%23ffd479' stroke-width='2.6'/%3E%3Ccircle cx='20' cy='12' r='3' fill='%23fff3cf'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #05080b;
+    --panel-bg: rgba(16, 18, 22, .62);
+    --panel-line: rgba(235, 210, 170, .16);
+    --text: #f0e6d8;
+    --dim: #8d8272;
+    --accent: #ffd479;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; }
+  body {
+    font: 12px/1.45 -apple-system, "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+    color: var(--text); -webkit-font-smoothing: antialiased; touch-action: none;
+  }
+  #c { display: block; width: 100vw; height: 100vh; touch-action: none; cursor: grab; }
+  #c.drag { cursor: grabbing; }
+
+  #back {
+    position: fixed; top: 14px; left: 16px; z-index: 6;
+    font-size: 10px; letter-spacing: .14em; text-transform: uppercase;
+    color: rgba(240, 230, 216, .40); text-decoration: none; transition: color .15s;
+  }
+  #back:hover { color: rgba(240, 230, 216, .92); }
+
+  #lang {
+    position: fixed; top: 12px; left: 62px; z-index: 6;
+    font: inherit; font-size: 9.5px; letter-spacing: .12em; text-transform: uppercase;
+    color: rgba(240, 230, 216, .42); background: transparent; cursor: pointer;
+    border: 1px solid rgba(240, 230, 216, .16); border-radius: 999px; padding: 2px 7px;
+    transition: color .15s, border-color .15s;
+  }
+  #lang:hover { color: rgba(240, 230, 216, .95); border-color: rgba(240, 230, 216, .45); }
+
+  #panel {
+    position: fixed; top: 16px; right: 16px; width: 236px;
+    background: var(--panel-bg); border: 1px solid var(--panel-line); border-radius: 14px;
+    padding: 14px 14px 12px;
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    box-shadow: 0 18px 50px rgba(0, 0, 0, .5);
+    transition: transform .28s cubic-bezier(.4, 0, .2, 1), opacity .28s;
+    user-select: none;
+  }
+  #panel.collapsed { transform: translateX(calc(100% + 24px)); opacity: 0; pointer-events: none; }
+
+  .row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .label { color: var(--dim); letter-spacing: .1em; text-transform: uppercase; font-size: 9px; }
+  .val { color: var(--accent); font-variant-numeric: tabular-nums; font-size: 10px; }
+
+  #palettes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin: 2px 0 12px; }
+  .sw { height: 16px; border-radius: 4px; cursor: pointer; border: 1px solid rgba(255,255,255,.08); opacity: .55; transition: opacity .15s, transform .15s; }
+  .sw:hover { opacity: .85; }
+  .sw.on { opacity: 1; transform: scale(1.05); box-shadow: 0 0 0 1px var(--accent); }
+
+  input[type=range] {
+    -webkit-appearance: none; appearance: none; width: 100%; height: 2px; margin: 4px 0 10px;
+    background: rgba(235, 210, 170, .22); border-radius: 2px; outline: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 11px; height: 11px; border-radius: 50%;
+    background: var(--accent); box-shadow: 0 0 8px rgba(255, 212, 121, .7); cursor: pointer;
+  }
+  input[type=range]::-moz-range-thumb {
+    width: 11px; height: 11px; border: 0; border-radius: 50%; background: var(--accent);
+  }
+
+  #buttons { display: flex; gap: 5px; margin-top: 4px; }
+  .btn {
+    flex: 1; padding: 6px 0; text-align: center; cursor: pointer; font-size: 10px;
+    letter-spacing: .1em; color: var(--text); border: 1px solid var(--panel-line); border-radius: 7px;
+    transition: background .15s, border-color .15s;
+  }
+  .btn:hover { background: rgba(255, 212, 121, .12); border-color: rgba(255, 212, 121, .4); }
+  .btn.on { color: #100c04; background: var(--accent); border-color: var(--accent); font-weight: 600; }
+
+  #toggle {
+    position: fixed; top: 16px; right: 16px; width: 30px; height: 30px; z-index: 5;
+    display: grid; place-items: center; cursor: pointer; color: var(--dim);
+    border: 1px solid transparent; border-radius: 8px;
+    transition: transform .28s cubic-bezier(.4,0,.2,1), color .15s;
+  }
+  #toggle:hover { color: var(--text); border-color: var(--panel-line); }
+  #panel:not(.collapsed) ~ #toggle { transform: translateX(-246px); }
+
+  #hud {
+    position: fixed; left: 16px; bottom: 14px; pointer-events: none;
+    color: var(--dim); letter-spacing: .06em; text-transform: uppercase; font-size: 10px;
+  }
+  #hud b { color: var(--text); font-weight: 500; }
+
+  #err {
+    position: fixed; inset: 0; display: none; place-content: center; padding: 40px;
+    background: rgba(5, 8, 11, .94); color: #ff9a9a; white-space: pre-wrap; z-index: 20;
+    font-size: 12px; line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+<a id="back" href="../">← lab</a>
+<button id="lang" type="button">EN</button>
+<canvas id="c"></canvas>
+
+<div id="panel">
+  <div class="row"><span class="label" data-i18n="palette">palette</span><span class="val" id="pname">GOLD</span></div>
+  <div id="palettes"></div>
+
+  <div class="row"><span class="label" data-i18n="blend">blend radius</span><span class="val" id="vb"></span></div>
+  <input type="range" id="blend" min="0.10" max="0.85" step="0.01" value="0.62">
+
+  <div class="row"><span class="label" data-i18n="lobes">lobes</span><span class="val" id="vl"></span></div>
+  <input type="range" id="lobes" min="2" max="7" step="1" value="5">
+
+  <div class="row"><span class="label" data-i18n="flow">flow</span><span class="val" id="vf"></span></div>
+  <input type="range" id="flow" min="0" max="1.4" step="0.05" value="0.45">
+
+  <div class="row"><span class="label" data-i18n="metal">metalness</span><span class="val" id="vm"></span></div>
+  <input type="range" id="metal" min="0" max="1" step="0.02" value="0.86">
+
+  <div id="buttons">
+    <div class="btn on" id="spin" data-i18n="spin">SPIN</div>
+  </div>
+</div>
+
+<div id="toggle">☰</div>
+<div id="hud"><b>BLOB</b> · <span id="fps">–</span> fps · <span data-i18n="hint">drag to orbit · wheel to zoom</span></div>
+<div id="err"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const cvs = document.getElementById('c');
+  const errBox = document.getElementById('err');
+  const fail = (msg) => { errBox.style.display = 'grid'; errBox.textContent = msg; throw new Error(msg); };
+
+  const gl = cvs.getContext('webgl2', { alpha: false, depth: false, stencil: false, antialias: false,
+                                       powerPreference: 'high-performance', preserveDrawingBuffer: true });
+  if (!gl) fail('这个浏览器没有 WebGL2。');
+
+  const P = {
+    blend: 0.62,      // smooth-min radius: 0 = separate balls, big = one amoeba
+    lobes: 5,         // how many spheres go into the union
+    flow: 0.45,       // orbit speed of the lobes around the centre
+    metal: 0.86,      // 0 = matte dielectric, 1 = mirror metal
+    palette: 0,
+    spin: true,
+  };
+
+  const PALETTES = [
+    { name: 'GOLD',   tint: [1.00, 0.72, 0.32], sky: [0.06, 0.09, 0.13] },
+    { name: 'CHROME', tint: [0.80, 0.86, 0.95], sky: [0.05, 0.08, 0.16] },
+    { name: 'COPPER', tint: [1.00, 0.45, 0.28], sky: [0.10, 0.05, 0.08] },
+    { name: 'JADE',   tint: [0.35, 0.95, 0.75], sky: [0.03, 0.10, 0.10] },
+  ];
+
+  const VERT = `#version 300 es
+  in vec2 aPos;
+  void main() { gl_Position = vec4(aPos, 0.0, 1.0); }`;
+
+  const FRAG = `#version 300 es
+  precision highp float;
+  uniform vec2 uRes;
+  uniform float uTime, uBlend, uFlow, uMetal;
+  uniform int uLobes;
+  uniform vec3 uTint, uSky;
+  uniform vec3 uCamPos, uCamTarget;
+  out vec4 o;
+
+  // ---- signed distance field ---------------------------------------------------
+  float smin(float a, float b, float k) {
+    float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+    return mix(b, a, h) - k * h * (1.0 - h);
+  }
+
+  float map(vec3 p) {
+    float d = 1e5;
+    for (int i = 0; i < 7; i++) {
+      if (i >= uLobes) break;
+      float fi = float(i);
+      float a = uTime * uFlow + fi * 2.39996;          // golden angle spread
+      float r = 0.62 + 0.16 * sin(uTime * 0.7 + fi * 1.7);
+      vec3 c = vec3(cos(a) * r, sin(a * 1.31 + fi) * 0.34, sin(a) * r);
+      float rad = 0.34 + 0.10 * sin(uTime * 0.9 + fi * 2.1);
+      d = smin(d, length(p - c) - rad, uBlend);
+    }
+    // a slow bulge keeps the silhouette from ever looking static
+    d += 0.018 * sin(p.x * 6.0 + uTime) * sin(p.y * 5.0 - uTime * 0.8) * sin(p.z * 7.0);
+    return d;
+  }
+
+  vec3 normalAt(vec3 p) {
+    const vec2 e = vec2(0.0012, 0.0);
+    return normalize(vec3(
+      map(p + e.xyy) - map(p - e.xyy),
+      map(p + e.yxy) - map(p - e.yxy),
+      map(p + e.yyx) - map(p - e.yyx)));
+  }
+
+  float softShadow(vec3 ro, vec3 rd) {
+    float res = 1.0, t = 0.03;
+    for (int i = 0; i < 28; i++) {
+      float h = map(ro + rd * t);
+      res = min(res, 8.0 * h / t);
+      t += clamp(h, 0.02, 0.35);
+      if (res < 0.02 || t > 6.0) break;
+    }
+    return clamp(res, 0.0, 1.0);
+  }
+
+  float ao(vec3 p, vec3 n) {
+    float occ = 0.0, sca = 1.0;
+    for (int i = 0; i < 5; i++) {
+      float h = 0.01 + 0.09 * float(i);
+      occ += (h - map(p + n * h)) * sca;
+      sca *= 0.72;
+    }
+    return clamp(1.0 - 2.2 * occ, 0.0, 1.0);
+  }
+
+  // analytic studio: dark room + one overhead strip + a warm key card + a cool rim card.
+  // A plain gradient makes metal look like wet clay — the bright bands are what sell it.
+  vec3 env(vec3 rd) {
+    // A mirror needs something with edges to reflect. A smooth gradient turns any metal
+    // into wet clay, so: a hard horizon line + two tight light bars + a dark floor.
+    float h = smoothstep(-0.05, 0.05, rd.y);
+    vec3 sky = mix(vec3(0.16, 0.21, 0.32), vec3(0.62, 0.70, 0.88), pow(clamp(rd.y, 0.0, 1.0), 0.6));
+    vec3 ground = vec3(0.010, 0.011, 0.015) + uTint * 0.014 * pow(clamp(-rd.y, 0.0, 1.0), 2.0);
+    vec3 c = mix(ground, sky, h);
+
+    // a ceiling of softbox panels: without structure to reflect, metal is just paint
+    float lon = atan(rd.z, rd.x) * 1.55;
+    float lat = asin(clamp(rd.y, -1.0, 1.0)) * 4.6;
+    float panel = smoothstep(0.30, 0.36, fract(lon)) * (1.0 - smoothstep(0.88, 0.94, fract(lon)))
+                * smoothstep(0.28, 0.34, fract(lat)) * (1.0 - smoothstep(0.86, 0.92, fract(lat)));
+    c += vec3(1.00, 0.97, 0.92) * panel * smoothstep(0.05, 0.45, rd.y) * 2.1;
+
+    c += vec3(1.00, 0.96, 0.90) * pow(clamp(dot(rd, normalize(vec3(0.5, 0.42, 0.45))), 0.0, 1.0), 130.0) * 12.0;
+    c += uTint * pow(clamp(dot(rd, normalize(vec3(-0.62, 0.30, -0.60))), 0.0, 1.0), 45.0) * 4.5;
+    return c;
+  }
+
+  void main() {
+    vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / min(uRes.x, uRes.y);
+
+    vec3 ro = uCamPos;
+    vec3 fw = normalize(uCamTarget - ro);
+    vec3 rt = normalize(cross(vec3(0.0, 1.0, 0.0), fw));
+    vec3 up = cross(fw, rt);
+    vec3 rd = normalize(fw * 1.6 + rt * uv.x + up * uv.y);
+
+    // sphere-trace
+    float t = 0.0;
+    float hit = 0.0;
+    for (int i = 0; i < 110; i++) {
+      vec3 p = ro + rd * t;
+      float d = map(p);
+      if (d < 0.0015 * t) { hit = 1.0; break; }
+      t += d * 0.92;
+      if (t > 12.0) break;
+    }
+
+    vec3 col;
+    if (hit < 0.5) {
+      // nearly black, but the same studio leaks in so the silhouette still reads
+      col = env(rd) * 0.16;
+    } else {
+      vec3 p = ro + rd * t;
+      vec3 n = normalAt(p);
+      vec3 v = -rd;
+      vec3 ld = normalize(vec3(0.55, 0.72, 0.42));
+
+      float sh = softShadow(p + n * 0.004, ld);
+      float occ = ao(p, n);
+      float fres = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 5.0);
+
+      // lighting: one key, one rim from behind, ambient from the sky
+      float dif = clamp(dot(n, ld), 0.0, 1.0) * sh;
+      float rim = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 2.2);
+      vec3 base = uTint * 0.42 + uSky * 0.35;
+
+      vec3 diffuse = base * (dif * 1.5 + occ * 0.10);
+      vec3 spec = vec3(1.0, 0.94, 0.86) * pow(clamp(dot(reflect(-ld, n), v), 0.0, 1.0), 90.0) * 3.0 * sh;
+
+      // metal reflects the environment; dielectrics mix in a tinted diffuse
+      vec3 refl = env(reflect(rd, n));
+      vec3 metalCol = refl * mix(uTint, vec3(1.0), 0.25);
+      col = mix(diffuse, metalCol, uMetal);
+      col += spec * (1.0 - uMetal * 0.55);
+      col += uTint * rim * 0.55 * occ;
+      col += vec3(0.4, 0.6, 1.0) * rim * 0.22 * sh;      // cool edge so the silhouette never melts into the dark
+
+      // thin-film-ish tint on the fresnel edge, cheap but convincing
+      vec3 film = 0.5 + 0.5 * cos(6.28318 * (vec3(0.0, 0.33, 0.67) + fres * 2.2));
+      col += film * pow(fres, 1.6) * 0.30;
+
+      col *= 0.9 + 0.1 * occ;
+    }
+
+    col *= 0.92;
+    col = col / (1.0 + 0.34 * col);              // soft knee instead of clipping
+    o = vec4(pow(max(col, 0.0), vec3(0.4545)), 1.0);
+  }`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) fail('shader: ' + gl.getShaderInfoLog(s));
+    return s;
+  }
+  const prog = (() => {
+    const p = gl.createProgram();
+    gl.attachShader(p, compile(gl.VERTEX_SHADER, VERT));
+    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, FRAG));
+    gl.bindAttribLocation(p, 0, 'aPos');
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) fail('link: ' + gl.getProgramInfoLog(p));
+    const u = {};
+    const count = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < count; i++) {
+      const info = gl.getActiveUniform(p, i);
+      u[info.name] = gl.getUniformLocation(p, info.name);
+    }
+    return { p, u };
+  })();
+
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+  // ---- camera -----------------------------------------------------------------
+  const cam = { yaw: 0.6, pitch: 0.28, dist: 3.4 };
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);   // raymarching is fill-rate bound
+    const w = Math.floor(innerWidth * dpr), h = Math.floor(innerHeight * dpr);
+    if (cvs.width !== w || cvs.height !== h) { cvs.width = w; cvs.height = h; }
+  }
+  addEventListener('resize', resize, { passive: true });
+
+  let time = 0;
+
+  function draw() {
+    gl.viewport(0, 0, cvs.width, cvs.height);
+    gl.useProgram(prog.p);
+    gl.uniform2f(prog.u.uRes, cvs.width, cvs.height);
+    gl.uniform1f(prog.u.uTime, time);
+    gl.uniform1f(prog.u.uBlend, P.blend);
+    gl.uniform1f(prog.u.uFlow, P.flow);
+    gl.uniform1f(prog.u.uMetal, P.metal);
+    gl.uniform1i(prog.u.uLobes, P.lobes);
+    const pal = PALETTES[P.palette];
+    gl.uniform3fv(prog.u.uTint, pal.tint);
+    gl.uniform3fv(prog.u.uSky, pal.sky);
+
+    const cp = cam.pitch, cy = cam.yaw, d = cam.dist;
+    gl.uniform3f(prog.u.uCamPos, Math.sin(cy) * Math.cos(cp) * d, Math.sin(cp) * d, Math.cos(cy) * Math.cos(cp) * d);
+    gl.uniform3f(prog.u.uCamTarget, 0, 0, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+
+  // ---- input ------------------------------------------------------------------
+  let dragging = false, lastX = 0, lastY = 0;
+
+  cvs.addEventListener('pointerdown', (e) => {
+    cvs.setPointerCapture(e.pointerId);
+    dragging = true;
+    lastX = e.clientX; lastY = e.clientY;
+    cvs.classList.add('drag');
+    P.spin = false;
+    el('spin').classList.remove('on');
+  });
+  cvs.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    cam.yaw += (e.clientX - lastX) * 0.008;
+    cam.pitch = Math.max(-1.3, Math.min(1.3, cam.pitch + (e.clientY - lastY) * 0.006));
+    lastX = e.clientX; lastY = e.clientY;
+  });
+  const stop = () => { dragging = false; cvs.classList.remove('drag'); };
+  cvs.addEventListener('pointerup', stop);
+  cvs.addEventListener('pointercancel', stop);
+  cvs.addEventListener('pointerleave', stop);
+
+  cvs.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    cam.dist = Math.min(8, Math.max(1.9, cam.dist * Math.exp(e.deltaY * 0.0012)));
+  }, { passive: false });
+
+  // ---- UI ---------------------------------------------------------------------
+  const el = (id) => document.getElementById(id);
+
+  const palWrap = el('palettes');
+  PALETTES.forEach((p, i) => {
+    const d = document.createElement('div');
+    d.className = 'sw' + (i === 0 ? ' on' : '');
+    const rgb = (c) => `rgb(${c.map((v) => Math.round(Math.min(1, v * 1.35) * 255)).join(',')})`;
+    d.style.background = `linear-gradient(90deg, ${rgb(p.tint.map((v) => v * 0.45))}, ${rgb(p.tint)})`;
+    d.onclick = () => {
+      P.palette = i;
+      [...palWrap.children].forEach((c, j) => c.classList.toggle('on', j === i));
+      el('pname').textContent = p.name;
+    };
+    palWrap.appendChild(d);
+  });
+
+  function sync() {
+    el('vb').textContent = P.blend.toFixed(2);
+    el('vl').textContent = P.lobes;
+    el('vf').textContent = P.flow.toFixed(2);
+    el('vm').textContent = P.metal.toFixed(2);
+  }
+
+  el('blend').oninput = (e) => { P.blend = +e.target.value; sync(); };
+  el('lobes').oninput = (e) => { P.lobes = +e.target.value; sync(); };
+  el('flow').oninput = (e) => { P.flow = +e.target.value; sync(); };
+  el('metal').oninput = (e) => { P.metal = +e.target.value; sync(); };
+  el('spin').onclick = () => {
+    P.spin = !P.spin;
+    el('spin').classList.toggle('on', P.spin);
+  };
+
+  const panel = el('panel');
+  el('toggle').onclick = () => panel.classList.toggle('collapsed');
+
+  // ---- loop -------------------------------------------------------------------
+  let frames = 0, fpsT = performance.now();
+
+  function loop() {
+    resize();
+    if (P.spin) cam.yaw += 0.0022;
+    time += 0.008;
+    draw();
+    frames++;
+    const now = performance.now();
+    if (now - fpsT > 500) {
+      el('fps').textContent = Math.round(frames * 1000 / (now - fpsT));
+      frames = 0; fpsT = now;
+    }
+    requestAnimationFrame(loop);
+  }
+
+  window.__bl = {
+    P, cam, draw,
+    set(p) { Object.assign(P, p); sync(); },
+    setTime(t) { time = t; },
+    stats() {
+      draw();
+      const w = 160, h = 160;
+      const px = new Uint8Array(w * h * 4);
+      gl.readPixels((cvs.width - w) >> 1, (cvs.height - h) >> 1, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      let sum = 0, max = 0;
+      for (let i = 0; i < px.length; i += 4) {
+        const v = (px[i] + px[i + 1] + px[i + 2]) / 3;
+        sum += v; if (v > max) max = v;
+      }
+      return { mean: +(sum / (w * h)).toFixed(1), max: Math.round(max), t: +time.toFixed(2) };
+    },
+    cost() {
+      // the shader is async; force a pixel read each frame to time the whole pipeline
+      const px = new Uint8Array(4);
+      draw(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      const t0 = performance.now();
+      for (let i = 0; i < 20; i++) { time += 0.01; draw(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }
+      return +((performance.now() - t0) / 20).toFixed(2);
+    },
+  };
+
+  resize();
+  sync();
+  draw();
+  requestAnimationFrame(loop);
+})();
+</script>
+
+<script>
+/* ---- zh/en toggle (inline so the demo stays a single file) ------------------ */
+(() => {
+  const DICT = {
+    zh: { palette: '调色板', blend: '融合半径', lobes: '球数', flow: '流动速度',
+          metal: '金属度', spin: '自转', hint: '拖动旋转 · 滚轮缩放' },
+    en: { palette: 'palette', blend: 'blend radius', lobes: 'lobes', flow: 'flow',
+          metal: 'metalness', spin: 'SPIN', hint: 'drag to orbit · wheel to zoom' },
+  };
+  const btn = document.getElementById('lang');
+
+  function initialLang() {
+    const q = new URLSearchParams(location.search).get('lang');
+    if (q === 'zh' || q === 'en') return q;
+    try {
+      const saved = localStorage.getItem('webgl-lab.lang');
+      if (saved === 'zh' || saved === 'en') return saved;
+    } catch (e) { /* storage blocked */ }
+    return (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+  }
+
+  let lang = initialLang();
+
+  function apply(l) {
+    lang = l;
+    const d = DICT[l];
+    document.documentElement.lang = l === 'zh' ? 'zh-CN' : 'en';
+    document.querySelectorAll('[data-i18n]').forEach((el) => {
+      const s = d[el.dataset.i18n];
+      if (s == null) return;
+      if (el.dataset.i18nAttr) el.setAttribute(el.dataset.i18nAttr, s);
+      else el.textContent = s;
+    });
+    btn.textContent = l === 'zh' ? 'EN' : '中';
+    btn.title = l === 'zh' ? 'switch to English' : '切换到中文';
+    try { localStorage.setItem('webgl-lab.lang', l); } catch (e) { /* ignore */ }
+  }
+
+  btn.addEventListener('click', () => apply(lang === 'zh' ? 'en' : 'zh'));
+  apply(lang);
+})();
+</script>
+</body>
+</html>

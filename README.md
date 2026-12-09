@@ -19,6 +19,8 @@ a single file.
 | **Particle Life** | asymmetric pairwise forces; cells, membranes, chases | <https://yusiwen.cn/webgl-lab/particle-life/> |
 | **Reaction** | Gray-Scott reaction-diffusion — coral, labyrinths, worms | <https://yusiwen.cn/webgl-lab/reaction/> |
 | **Julia** | escape-time fractal; the pointer sets `c` | <https://yusiwen.cn/webgl-lab/julia/> |
+| **Slime** | 262k Physarum agents, one rule each — a transport network | <https://yusiwen.cn/webgl-lab/slime/> |
+| **Blob** | raymarched SDF liquid metal, smooth-min spheres | <https://yusiwen.cn/webgl-lab/blob/> |
 
 ---
 
@@ -270,6 +272,63 @@ so the picture never sits still.
   was renamed; the fragment shader never ran, and the page just looked like a black canvas.
 - Fill-rate bound, so the device pixel ratio is capped at 1.5 and the default is 240
   iterations; pushing to 600 still runs but drops frames on integrated GPUs.
+
+## Slime (Physarum)
+
+[![Slime mould](slime/assets/screenshot.jpg)](slime/index.html)
+
+Live: **<https://yusiwen.cn/webgl-lab/slime/>**
+
+![demo](slime/assets/demo.gif)
+
+262 144 agents live in a 512² float texture — **one agent per texel**, updated by a fragment
+shader that reads its own state with `texture()`. Each frame an agent:
+
+1. senses the trail map at three points (`±sensorAngle` around its heading, at `reach` texels);
+2. turns by `turn` towards the strongest smell, or picks a random side when both are equal;
+3. steps forward by `speed` texels.
+
+A second pass draws one point sprite per agent (positions come from `gl_VertexID` →
+`texelFetch`), additively into a 1024² trail map, and a 9-tap pass diffuses the trail and
+multiplies it by `decay`. That is the whole simulation — no neighbour lists, no sorting.
+
+Defaults are the interesting regime: `sensorAngle 0.35 rad`, `turn 0.95 rad`, `reach 7`,
+`decay 0.930`, `speed 0.9`. Costs **1.2 ms/frame** including the readback stall.
+
+Notes:
+
+- **Turn rate is what decides the shape.** At `turn 0.62` the agents lock into parallel
+  lanes — a maze of stripes with no junctions, which looks fine but is a frozen state. Around
+  `turn 0.95` with a shorter reach the network keeps branching and healing; that is the
+  slime-mould look.
+- **Diffuse less than you think.** Blending 55 % of a 9-tap average every frame erases the
+  thin strands within a second; 42 % keeps them and still lets veins thicken where many
+  agents pass.
+- **Deposit is a low number.** 0.30 per agent per frame against `decay 0.93`, so a busy vein
+  settles around a trail value of ~1 and a rare one fades out — the thinning is what makes it
+  read as a network rather than as fog.
+
+## Blob (raymarched SDF)
+
+[![Liquid metal](blob/assets/screenshot.jpg)](blob/index.html)
+
+Live: **<https://yusiwen.cn/webgl-lab/blob/>**
+
+No geometry at all: a signed distance function that smooth-unions `lobes` spheres orbiting
+the origin, and 110 steps of sphere tracing (`p += d * 0.92`) per pixel. Normals come from
+four extra `map()` taps, occlusion from five more, and the metal reflects an analytic studio
+built out of a horizon line and a ceiling of softbox panels.
+
+- **A smooth gradient makes metal look like wet clay.** The first version reflected a plain
+  sky gradient and read as plastic no matter how the tint changed — a mirror needs *edges* to
+  reflect. Adding a hard horizon line and a `fract()` grid of bright panels (reflected as
+  long bands across the sphere) is what finally looked like polished metal, and it costs four
+  lines.
+- **Blending is the toy.** `blend` drives `smin()`: at 0.1 the spheres stay separate marbles,
+  at 0.8 they melt into one amoeba. Watching the moment they neck together is the demo.
+- **`smoothstep` bands beat noise.** Both the panel grid and the horizon are two `smoothstep`
+  calls; there is no texture in the file.
+- Raymarching is fill-rate bound: DPR capped at 1.5, ~3.2 ms/frame at 1280×800 on an M4 Pro.
 
 ## License
 

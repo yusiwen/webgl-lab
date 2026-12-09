@@ -26,6 +26,7 @@ a single file.
 | **Galaxy** | Barnes-Hut N-body — 10k stars, O(n log n) | <https://yusiwen.cn/webgl-lab/galaxy/> |
 | **Boids** | 3D flocking — separation, alignment, cohesion | <https://yusiwen.cn/webgl-lab/boids/> |
 | **Ripple** | 2D wave equation — ping-pong floats, refraction | <https://yusiwen.cn/webgl-lab/ripple/> |
+| **Mandelbulb** | 3D fractal — distance estimator + orbit traps | <https://yusiwen.cn/webgl-lab/bulb/> |
 
 ---
 
@@ -508,6 +509,41 @@ gradient, a displaced lookup into the tile pattern, plus a Blinn-ish specular an
   down as the amplitude goes up or the water turns into blobs of glass.
 - Two explicit steps per frame keeps the wave scheme stable at 60 Hz (c²·dt² stays small) and makes
   the propagation read as water rather than syrup.
+
+## Mandelbulb (3D fractal)
+
+[![Mandelbulb](bulb/assets/screenshot.jpg)](bulb/index.html)
+
+Live: **<https://yusiwen.cn/webgl-lab/bulb/>**
+
+![demo](bulb/assets/demo.gif)
+
+Nothing is tessellated: `bulb()` runs the power-p iteration and carries the derivative `dr`, so
+`0.5 · log(r) · r / dr` is a lower bound on the distance to the surface. The main loop takes
+0.85 × that step until it lands inside a tolerance — the fractal *is* the geometry. Normals come
+from six extra DE evaluations, ambient occlusion from four more along the normal, and the colour
+from an orbit trap (the closest each orbit came to an axis) plus the iteration at which it
+escaped.
+
+- **Sample the middle of the frame when you measure.** `stats()` read a 160×100 block at the
+  origin of the framebuffer, which is the **bottom-left corner** — pure background. Everything
+  looked black, and I spent a while hunting a shading bug in a renderer that was working
+  perfectly. Read the centre, or the whole frame.
+- **A palette needs hue separation, not brightness separation.** Mixing orange (`0.62, 0.13, 0.03`)
+  with cream (`1.0, 0.74, 0.38`) gives one flat brown no matter how wide the banding range is;
+  two warm tones of different lightness are the same brown. Blue→amber or violet→pink read as
+  colour, and the trap bands finally show.
+- **A high-frequency driver on a low-resolution render is sandpaper.** `sin(log(trap) * 2.6)`
+  oscillates faster than the pixel grid, so it aliased into grain that looked like noise rather
+  than surface. Escape depth (smooth, low frequency) for the albedo regions, plus a slow marble
+  vein, is what makes a fractal read as a material.
+- **Ambient occlusion has to eat the ambient term.** Tinting the albedo and leaving a constant
+  ambient is what turns a fractal into a potato; `amb = 0.14 + 0.52·ao²` and a key light scaled by
+  `0.4 + 0.6·ao` gives depth with the same geometry.
+- Render below native resolution (80 % here) into an FBO and upscale with a single bilinear tap —
+  the 5-tap blur I tried first ate exactly the fine filaments that make it look like a fractal.
+- Cost: 0.8 × 1280×800, 10 iterations, ~6–19 ms/frame on an M4 Pro depending on how much of the
+  frame is filled. The detail slider is the performance knob.
 
 ## License
 

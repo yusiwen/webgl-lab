@@ -259,6 +259,18 @@
     </div>
   </a>
 
+  <a class="card" href="bulb/">
+    <img class="shot" src="bulb/assets/screenshot.jpg" data-i18n="mb.alt" data-i18n-attr="alt"
+         alt="曼德尔球截图：金色脊线与蓝色沟壑的三维分形">
+    <div class="body">
+      <div class="head"><h2>Mandelbulb</h2><span class="arrow">→</span></div>
+      <p data-i18n="mb.desc">一个距离估计器加光线步进，分形本身就是几何体，没有网格也没有三角面。每一点要跑八次复数幂迭代才知道离表面多远，整帧都在「猜一步、走一步」。轨道陷阱给表面染色，遮挡项挖出洞穴的深浅。</p>
+      <div class="tags">
+        <span class="tag">raymarching</span><span class="tag">distance estimator</span><span class="tag">3d fractal</span>
+      </div>
+    </div>
+  </a>
+
 </main>
 
 <footer class="mono">
@@ -297,6 +309,8 @@
       'bd.desc': '三千只鸟，三条规则：别撞、朝邻居的平均方向飞、往邻居中间靠。没有领头鸟，也没有全局地图。鼠标是只鹰——按下去整群先炸开，再自己重新抱成一团。',
       'rp.alt': '水波截图：池底瓷砖透过涟漪折射',
       'rp.desc': '512² 网格上跑二维波动方程，两张浮点纹理对着倒。水面法线取自高度梯度，池底瓷砖被涟漪折射。拖一下搅出水波，也可以让它自己下雨。',
+      'mb.alt': '曼德尔球截图：金色脊线与蓝色沟壑的三维分形',
+      'mb.desc': '一个距离估计器加光线步进，分形本身就是几何体，没有网格也没有三角面。每一点要跑八次复数幂迭代才知道离表面多远，整帧都在「猜一步、走一步」。轨道陷阱给表面染色，遮挡项挖出洞穴的深浅。',
       'footer.license': 'MIT · 代码与说明：',
       'footer.new': '新玩具 = 新目录 + 一个 index.html',
     },
@@ -326,6 +340,8 @@
       'bd.desc': 'Three thousand birds, three rules: do not crowd, fly the way the neighbours fly, drift toward them. No leader, no global map. The pointer is a hawk — hold it down and the flock bursts apart, then re-forms on its own.',
       'rp.alt': 'Screenshot of the ripple demo: pool tiles refracted through waves',
       'rp.desc': 'A 2D wave equation on a 512² grid, integrated by ping-ponging two float textures. Normals come from the height gradient and the tiled pool floor is refracted through the surface. Drag to stir the water, or let it rain.',
+      'mb.alt': 'Screenshot of the Mandelbulb: a 3D fractal of gold ridges and blue crevices',
+      'mb.desc': 'A distance estimator plus a marching loop: the fractal is the geometry, no mesh, no triangles. Each point needs eight complex-power iterations before we know how far the surface is, so the whole frame is guess-and-step. An orbit trap colours the surface and an occlusion term digs the craters.',
       'footer.license': 'MIT · code and notes: ',
       'footer.new': 'a new toy = a new folder with one index.html',
     },

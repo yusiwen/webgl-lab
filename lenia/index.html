@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lenia — 连续生命</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3CradialGradient id='g'%3E%3Cstop offset='0' stop-color='%237fe6c4'/%3E%3Cstop offset='1' stop-color='%231b6f5f'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='16' cy='16' r='12' fill='url(%23g)'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #05070a;
+    --panel-bg: rgba(14, 20, 26, 0.62);
+    --panel-line: rgba(150, 220, 210, 0.16);
+    --text: #cfe6e2;
+    --dim: #6f8b8a;
+    --accent: #7fe6c4;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; }
+  body {
+    font: 12px/1.45 -apple-system, "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+    touch-action: none;
+  }
+  #c { display: block; width: 100vw; height: 100vh; touch-action: none; cursor: crosshair; }
+
+  #hud {
+    position: fixed; left: 16px; bottom: 14px; pointer-events: none;
+    color: var(--dim); letter-spacing: 0.06em; text-transform: uppercase; font-size: 10px;
+  }
+  #hud b { color: var(--text); font-weight: 500; }
+
+  #panel {
+    position: fixed; top: 16px; right: 16px; width: 236px;
+    background: var(--panel-bg);
+    border: 1px solid var(--panel-line);
+    border-radius: 14px;
+    padding: 14px 14px 12px;
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+    transition: transform .28s cubic-bezier(.4, 0, .2, 1), opacity .28s;
+    user-select: none;
+  }
+  #panel.collapsed { transform: translateX(calc(100% + 24px)); opacity: 0; pointer-events: none; }
+
+  .row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 9px; }
+  .label { color: var(--dim); letter-spacing: 0.1em; text-transform: uppercase; font-size: 9px; }
+  .val { color: var(--accent); font-variant-numeric: tabular-nums; font-size: 10px; }
+
+  #palettes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; margin: 2px 0 12px; }
+  .sw { height: 16px; border-radius: 4px; cursor: pointer; border: 1px solid rgba(255,255,255,.08); opacity: .55; transition: opacity .15s, transform .15s; }
+  .sw:hover { opacity: .85; }
+  .sw.on { opacity: 1; transform: scale(1.06); box-shadow: 0 0 0 1px var(--accent); }
+
+  input[type=range] {
+    -webkit-appearance: none; appearance: none; width: 100%; height: 2px; margin: 5px 0 11px;
+    background: rgba(150, 220, 210, .22); border-radius: 2px; outline: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 11px; height: 11px; border-radius: 50%;
+    background: var(--accent); box-shadow: 0 0 8px rgba(127, 230, 196, .7); cursor: pointer;
+  }
+  input[type=range]::-moz-range-thumb {
+    width: 11px; height: 11px; border: 0; border-radius: 50%; background: var(--accent); cursor: pointer;
+  }
+
+  #presets { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 10px; }
+  .pr {
+    padding: 5px 0; text-align: center; cursor: pointer; font-size: 10px;
+    color: var(--dim); border: 1px solid var(--panel-line); border-radius: 7px;
+    transition: color .15s, border-color .15s, background .15s;
+  }
+  .pr:hover { color: var(--text); border-color: rgba(150,220,210,.35); }
+  .pr.on { color: #05100e; background: var(--accent); border-color: var(--accent); }
+
+  #buttons { display: flex; gap: 5px; margin-top: 4px; }
+  .btn {
+    flex: 1; padding: 6px 0; text-align: center; cursor: pointer; font-size: 10px;
+    letter-spacing: .1em; color: var(--text); border: 1px solid var(--panel-line); border-radius: 7px;
+    transition: background .15s, border-color .15s;
+  }
+  .btn:hover { background: rgba(127, 230, 196, .12); border-color: rgba(127,230,196,.4); }
+
+  #toggle {
+    position: fixed; top: 16px; right: 16px; width: 30px; height: 30px; z-index: 5;
+    display: grid; place-items: center; cursor: pointer;
+    color: var(--dim); border: 1px solid transparent; border-radius: 8px;
+  }
+  #toggle:hover { color: var(--text); border-color: var(--panel-line); }
+  #panel:not(.collapsed) ~ #toggle { transform: translateX(-246px); }
+  #toggle { transition: transform .28s cubic-bezier(.4,0,.2,1), color .15s; }
+
+  #err {
+    position: fixed; inset: 0; display: none; place-content: center; padding: 40px;
+    background: rgba(5, 7, 10, .94); color: #ff8f8f; white-space: pre-wrap; z-index: 20;
+    font-size: 12px; line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="panel">
+  <div class="row"><span class="label">palette</span><span class="val" id="pname">MOSS</span></div>
+  <div id="palettes"></div>
+
+  <div class="row"><span class="label">preset</span></div>
+  <div id="presets"></div>
+
+  <div class="row"><span class="label">mu · 生长中心</span><span class="val" id="vmu"></span></div>
+  <input type="range" id="mu" min="0.05" max="0.30" step="0.005" value="0.15">
+
+  <div class="row"><span class="label">sigma · 生长宽度</span><span class="val" id="vsig"></span></div>
+  <input type="range" id="sig" min="0.005" max="0.06" step="0.001" value="0.017">
+
+  <div class="row"><span class="label">R · 核半径</span><span class="val" id="vr"></span></div>
+  <input type="range" id="rad" min="6" max="20" step="1" value="13">
+
+  <div class="row"><span class="label">speed · 每帧迭代</span><span class="val" id="vsp"></span></div>
+  <input type="range" id="spd" min="1" max="4" step="1" value="2">
+
+  <div id="buttons">
+    <div class="btn" id="seed">SEED</div>
+    <div class="btn" id="rand">RANDOM</div>
+    <div class="btn" id="clear">CLEAR</div>
+  </div>
+</div>
+
+<div id="toggle">☰</div>
+<div id="hud"><b>LENIA</b> · <span id="res">–</span> · <span id="fps">–</span> · drag to seed</div>
+<div id="err"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const cvs = document.getElementById('c');
+  const errBox = document.getElementById('err');
+  const fail = (msg) => { errBox.style.display = 'grid'; errBox.textContent = msg; throw new Error(msg); };
+
+  const gl = cvs.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false,
+                                       powerPreference: 'high-performance', preserveDrawingBuffer: true });
+  if (!gl) fail('这个浏览器没有 WebGL2。');
+  if (!gl.getExtension('EXT_color_buffer_float')) fail('缺少 EXT_color_buffer_float：无法渲染到浮点纹理。');
+  gl.getExtension('OES_texture_float_linear');
+
+  // ---- simulation size: square torus, independent of the canvas aspect ----------
+  const SIM = 192;
+  const state = [
+    { tex: makeStateTex(), fbo: null },
+    { tex: makeStateTex(), fbo: null },
+  ];
+  let cur = 0;
+
+  function makeStateTex() {
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, SIM, SIM, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    return t;
+  }
+
+  function makeFBO(tex) {
+    const f = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) fail('浮点 framebuffer 不可用。');
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return f;
+  }
+  state[0].fbo = makeFBO(state[0].tex);
+  state[1].fbo = makeFBO(state[1].tex);
+
+  const convTex = (() => {
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, SIM, SIM, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    return t;
+  })();
+  const convFBO = makeFBO(convTex);
+
+  // ---- shaders -----------------------------------------------------------------
+  const VERT = `#version 300 es
+  in vec2 aPos;
+  out vec2 vUv;
+  void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }`;
+
+  // ring kernel K, gathered on the torus; uNorm pre-normalised on the CPU
+  const FRAG_CONV = `#version 300 es
+  precision highp float;
+  in vec2 vUv;
+  uniform sampler2D uState;
+  uniform float uTexel, uR, uRingMu, uRingSigma, uNorm;
+  out vec4 o;
+  float w(float r) {
+    float x = r / uR;
+    float t = (x - uRingMu) / uRingSigma;
+    return exp(-0.5 * t * t);
+  }
+  void main() {
+    float sum = 0.0;
+    int R = int(uR);
+    for (int dy = -R; dy <= R; ++dy) {
+      for (int dx = -R; dx <= R; ++dx) {
+        float r = length(vec2(float(dx), float(dy)));
+        if (r > uR) continue;
+        sum += texture(uState, vUv + vec2(float(dx), float(dy)) * uTexel).r * w(r);
+      }
+    }
+    o = vec4(sum * uNorm, 0.0, 0.0, 1.0);
+  }`;
+
+  // A += dt * (2 * exp(-((u - mu)/sigma)^2 / 2) - 1)
+  const FRAG_STEP = `#version 300 es
+  precision highp float;
+  in vec2 vUv;
+  uniform sampler2D uState, uConv;
+  uniform float uDt, uMu, uSigma;
+  out vec4 o;
+  void main() {
+    float a = texture(uState, vUv).r;
+    float u = texture(uConv, vUv).r;
+    float t = (u - uMu) / uSigma;
+    float g = 2.0 * exp(-0.5 * t * t) - 1.0;
+    o = vec4(clamp(a + uDt * g, 0.0, 1.0), 0.0, 0.0, 1.0);
+  }`;
+
+  // paint a soft blob of value uAmp at uCenter
+  const FRAG_PAINT = `#version 300 es
+  precision highp float;
+  in vec2 vUv;
+  uniform sampler2D uState;
+  uniform vec2 uCenter;
+  uniform float uRadius, uAmp;
+  out vec4 o;
+  void main() {
+    float a = texture(uState, vUv).r;
+    vec2 d = vUv - uCenter;
+    d -= round(d);                       // shortest way round the torus
+    float f = smoothstep(uRadius, 0.0, length(d));
+    o = vec4(clamp(a + uAmp * f * f, 0.0, 1.0), 0.0, 0.0, 1.0);
+  }`;
+
+  // copy a low-res noise texture into the state field (bilinear, so it reads as blobs)
+  const FRAG_FILL = `#version 300 es
+  precision highp float;
+  in vec2 vUv;
+  uniform sampler2D uNoise;
+  uniform vec2 uCenter;
+  uniform float uAmp, uRadius;
+  out vec4 o;
+  void main() {
+    vec2 d = vUv - uCenter; d -= round(d);
+    float m = smoothstep(uRadius, uRadius * 0.55, length(d));
+    o = vec4(texture(uNoise, vUv).r * uAmp * m, 0.0, 0.0, 1.0);
+  }`;
+
+  const FRAG_DISPLAY = `#version 300 es
+  precision highp float;
+  in vec2 vUv;
+  uniform sampler2D uState;
+  uniform float uTexel, uGlow;
+  uniform vec3 uC0, uC1, uC2, uC3;
+  out vec4 o;
+  vec3 ramp(float t) {
+    t = clamp(t, 0.0, 1.0);
+    vec3 c = mix(uC0, uC1, smoothstep(0.0, 0.34, t));
+    c = mix(c, uC2, smoothstep(0.30, 0.68, t));
+    c = mix(c, uC3, smoothstep(0.62, 1.0, t));
+    return c;
+  }
+  void main() {
+    float a = texture(uState, vUv).r;
+    // a little halo so thin filaments read as light rather than pixels
+    float halo = 0.0;
+    for (int i = 0; i < 8; ++i) {
+      float ang = float(i) * 0.785398;
+      vec2 d = vec2(cos(ang), sin(ang)) * uTexel * 2.5;
+      halo += texture(uState, vUv + d).r;
+    }
+    halo *= 0.125;
+
+    // relief: light the field by its own gradient so plateaus read as tissue, not paper
+    float ax = texture(uState, vUv + vec2(uTexel, 0.0)).r - texture(uState, vUv - vec2(uTexel, 0.0)).r;
+    float ay = texture(uState, vUv + vec2(0.0, uTexel)).r - texture(uState, vUv - vec2(0.0, uTexel)).r;
+    vec3 n = normalize(vec3(-ax * 9.0, -ay * 9.0, 1.0));
+    float shade = 0.58 + 0.62 * clamp(dot(n, normalize(vec3(-0.35, -0.55, 0.76))), 0.0, 1.0);
+
+    vec3 col = ramp(pow(a, 0.78)) * (0.12 + 1.15 * a) * shade;
+    col += ramp(pow(halo, 0.9)) * uGlow * halo * 1.6;
+    // vignette
+    vec2 p = vUv - 0.5;
+    col *= 1.0 - 0.55 * dot(p, p);
+    col = col / (1.0 + 0.30 * col);            // soft knee: keep glowing edges, lose the pure white
+    col = pow(max(col, 0.0), vec3(0.4545));    // cheap gamma lift
+    o = vec4(col, 1.0);
+  }`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) fail('shader: ' + gl.getShaderInfoLog(s) + '\n' + src);
+    return s;
+  }
+  function program(fsSrc) {
+    const p = gl.createProgram();
+    gl.attachShader(p, compile(gl.VERTEX_SHADER, VERT));
+    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fsSrc));
+    gl.bindAttribLocation(p, 0, 'aPos');
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) fail('link: ' + gl.getProgramInfoLog(p));
+    const u = {};
+    const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < n; i++) {
+      const info = gl.getActiveUniform(p, i);
+      u[info.name] = gl.getUniformLocation(p, info.name);
+    }
+    return { p, u };
+  }
+
+  const convProg = program(FRAG_CONV);
+  const stepProg = program(FRAG_STEP);
+  const paintProg = program(FRAG_PAINT);
+  const fillProg = program(FRAG_FILL);
+  const dispProg = program(FRAG_DISPLAY);
+
+  // 6 vertices, TRIANGLES: a 4-vertex TRIANGLE_STRIP left a wedge unpainted on one
+  // ANGLE backend and quietly poisoned every framebuffer.
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+    -1, -1,  1, -1, -1, 1,
+    -1,  1,  1, -1,  1, 1,
+  ]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+  // low-res random field used for seeding; LINEAR + REPEAT turns it into soft blobs
+  const NOISE = 32;
+  const noiseTex = (() => {
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    const d = new Uint8Array(NOISE * NOISE * 4);
+    for (let i = 0; i < NOISE * NOISE; i++) {
+      const v = Math.random() * 255;
+      d[i * 4] = v; d[i * 4 + 3] = 255;
+    }
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, NOISE, NOISE, 0, gl.RGBA, gl.UNSIGNED_BYTE, d);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    return t;
+  })();
+
+  function rerollNoise() {
+    const d = new Uint8Array(NOISE * NOISE * 4);
+    for (let i = 0; i < NOISE * NOISE; i++) {
+      d[i * 4] = Math.random() * 255; d[i * 4 + 3] = 255;
+    }
+    gl.bindTexture(gl.TEXTURE_2D, noiseTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, NOISE, NOISE, 0, gl.RGBA, gl.UNSIGNED_BYTE, d);
+  }
+
+  function fillPass(amp, cx = 0.5, cy = 0.5, radius = 0.9) {
+    const dst = 1 - cur;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, state[dst].fbo);
+    gl.viewport(0, 0, SIM, SIM);
+    gl.useProgram(fillProg.p);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, noiseTex);
+    gl.uniform1i(fillProg.u.uNoise, 0);
+    gl.uniform1f(fillProg.u.uAmp, amp);
+    gl.uniform2f(fillProg.u.uCenter, cx, cy);
+    gl.uniform1f(fillProg.u.uRadius, radius);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    cur = dst;
+  }
+
+  // ---- parameters --------------------------------------------------------------
+  const P = {
+    mu: 0.145, sigma: 0.024, R: 13, substeps: 2, dt: 0.1,
+    ringMu: 0.5, ringSigma: 0.15, palette: 0, glow: 0.55,
+  };
+  let norm = 1;
+
+  function kernelNorm() {
+    let s = 0;
+    for (let dy = -P.R; dy <= P.R; dy++)
+      for (let dx = -P.R; dx <= P.R; dx++) {
+        const r = Math.hypot(dx, dy);
+        if (r > P.R) continue;
+        const t = (r / P.R - P.ringMu) / P.ringSigma;
+        s += Math.exp(-0.5 * t * t);
+      }
+    return s > 0 ? 1 / s : 1;
+  }
+
+  const PALETTES = [
+    { name: 'MOSS',  c: [[0.01, 0.05, 0.045], [0.05, 0.34, 0.30], [0.32, 0.86, 0.62], [0.86, 0.98, 0.66]] },
+    { name: 'EMBER', c: [[0.04, 0.02, 0.02], [0.38, 0.09, 0.06], [0.95, 0.42, 0.10], [1.00, 0.86, 0.52]] },
+    { name: 'ICE',   c: [[0.01, 0.035, 0.07], [0.05, 0.22, 0.46], [0.28, 0.70, 0.98], [0.72, 0.95, 1.00]] },
+    { name: 'VIOLET',c: [[0.03, 0.02, 0.07], [0.26, 0.10, 0.50], [0.66, 0.34, 0.98], [0.94, 0.72, 1.00]] },
+    { name: 'SAKURA',c: [[0.05, 0.02, 0.045], [0.46, 0.14, 0.28], [0.98, 0.46, 0.56], [1.00, 0.84, 0.80]] },
+    { name: 'MONO',  c: [[0.02, 0.025, 0.03], [0.22, 0.25, 0.29], [0.62, 0.68, 0.72], [0.92, 0.96, 1.00]] },
+  ];
+
+  const PRESETS = [
+    { name: 'CELLS', mu: 0.145, sigma: 0.024, R: 13, substeps: 2 },
+    { name: 'FOLDS', mu: 0.250, sigma: 0.035, R: 7,  substeps: 2 },
+    { name: 'WORMS', mu: 0.300, sigma: 0.035, R: 15, substeps: 2 },
+    { name: 'SPECKS', mu: 0.100, sigma: 0.015, R: 11, substeps: 2 },
+  ];
+  const AMP = 0.55;    // amplitude of the seeding noise
+
+  // ---- paint / seed ------------------------------------------------------------
+  const blobs = [];   // queued splats, drained one per frame
+
+  function bindTex(unit, tex) {
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+  }
+
+  function paintPass(cx, cy, radius, amp) {
+    const dst = 1 - cur;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, state[dst].fbo);
+    gl.viewport(0, 0, SIM, SIM);
+    gl.useProgram(paintProg.p);
+    bindTex(0, state[cur].tex);
+    gl.uniform1i(paintProg.u.uState, 0);
+    gl.uniform2f(paintProg.u.uCenter, cx, cy);
+    gl.uniform1f(paintProg.u.uRadius, radius);
+    gl.uniform1f(paintProg.u.uAmp, amp);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    cur = dst;
+  }
+
+  function clearState() {
+    for (const s of state) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, s.fbo);
+      gl.viewport(0, 0, SIM, SIM);
+      gl.clearColor(0, 0, 0, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  function seedNoise(amp = 0.5, n = 0) {
+    rerollNoise();
+    if (!n) { fillPass(amp); return; }
+    clearState();
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.8;
+      const rad = 0.24 + Math.random() * 0.1;
+      fillPass(amp, 0.5 + rad * Math.cos(a) * 1.1, 0.5 + rad * Math.sin(a) * 1.1, 0.085 + Math.random() * 0.05);
+    }
+  }
+
+  // Colonies work for some species and die for others (a ring kernel needs a wide enough
+  // neighbourhood), so seed colonies first and fall back to a full field if nothing takes.
+  function autoSeed(n = 4) {
+    seedColonies(n);
+    for (let i = 0; i < 70; i++) simStep();
+    if (stats().mass < 0.004) {
+      seedNoise(AMP);
+      for (let i = 0; i < 70; i++) simStep();
+      return 'field';
+    }
+    return 'colonies';
+  }
+
+  // a few compact colonies instead of a full-field carpet: you can watch them grow and meet
+  function seedColonies(n = 4) {
+    clearState();
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.7;
+      const dist = 0.22 + Math.random() * 0.1;
+      const cx = 0.5 + dist * Math.cos(a);
+      const cy = 0.5 + dist * Math.sin(a);
+      for (let k = 0; k < 5; k++) {
+        paintPass(cx + (Math.random() - 0.5) * 0.09, cy + (Math.random() - 0.5) * 0.09, 0.05, 0.75);
+      }
+    }
+  }
+
+  // ---- step -------------------------------------------------------------------
+  function simStep() {
+    const dst = 1 - cur;
+    // convolution
+    gl.bindFramebuffer(gl.FRAMEBUFFER, convFBO);
+    gl.viewport(0, 0, SIM, SIM);
+    gl.useProgram(convProg.p);
+    bindTex(0, state[cur].tex);
+    gl.uniform1i(convProg.u.uState, 0);
+    gl.uniform1f(convProg.u.uTexel, 1 / SIM);
+    gl.uniform1f(convProg.u.uR, P.R);
+    gl.uniform1f(convProg.u.uRingMu, P.ringMu);
+    gl.uniform1f(convProg.u.uRingSigma, P.ringSigma);
+    gl.uniform1f(convProg.u.uNorm, norm);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+    // growth + integrate
+    gl.bindFramebuffer(gl.FRAMEBUFFER, state[dst].fbo);
+    gl.viewport(0, 0, SIM, SIM);
+    gl.useProgram(stepProg.p);
+    bindTex(0, state[cur].tex);
+    bindTex(1, convTex);
+    gl.uniform1i(stepProg.u.uState, 0);
+    gl.uniform1i(stepProg.u.uConv, 1);
+    gl.uniform1f(stepProg.u.uDt, P.dt);
+    gl.uniform1f(stepProg.u.uMu, P.mu);
+    gl.uniform1f(stepProg.u.uSigma, P.sigma);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+    cur = dst;
+  }
+
+  // cheap health check used by autoSeed and by the capture script
+  function stats() {
+    const px = new Float32Array(SIM * SIM * 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, state[cur].fbo);
+    gl.readPixels(0, 0, SIM, SIM, gl.RGBA, gl.FLOAT, px);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    let sum = 0, max = 0, alive = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      const v = px[i];
+      if (!Number.isFinite(v)) return { nonfinite: true, mass: 1, max: 1, alive: SIM * SIM };
+      sum += v; if (v > max) max = v; if (v > 0.05) alive++;
+    }
+    return { mass: +(sum / (SIM * SIM)).toFixed(4), max: +max.toFixed(3), alive, cells: SIM * SIM };
+  }
+
+  // ---- layout: square field, centred; the canvas margin stays black -------------
+  let dpr = 1, vx = 0, vy = 0, vs = 1;
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.floor(innerWidth * dpr);
+    const h = Math.floor(innerHeight * dpr);
+    if (cvs.width !== w || cvs.height !== h) { cvs.width = w; cvs.height = h; }
+    vs = Math.min(w, h);
+    vx = Math.floor((w - vs) / 2);
+    vy = Math.floor((h - vs) / 2);
+    document.getElementById('res').textContent = SIM + '²';
+  }
+  addEventListener('resize', resize, { passive: true });
+  resize();
+
+  function draw() {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, cvs.width, cvs.height);
+    gl.clearColor(0.02, 0.028, 0.035, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.viewport(vx, vy, vs, vs);
+    gl.useProgram(dispProg.p);
+    bindTex(0, state[cur].tex);
+    gl.uniform1i(dispProg.u.uState, 0);
+    gl.uniform1f(dispProg.u.uTexel, 1 / SIM);
+    gl.uniform1f(dispProg.u.uGlow, P.glow);
+    const pal = PALETTES[P.palette];
+    for (let i = 0; i < 4; i++) gl.uniform3fv(dispProg.u['uC' + i], pal.c[i]);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+
+  // ---- input: pointer seeds the field ------------------------------------------
+  let painting = false, lastPaint = 0;
+
+  function toSim(e) {
+    const r = cvs.getBoundingClientRect();
+    const x = (e.clientX - r.left) * dpr;
+    const y = (e.clientY - r.top) * dpr;
+    // canvas is y-flipped relative to the texture
+    return { x: (x - vx) / vs, y: 1 - (y - vy) / vs };
+  }
+  function paintAt(e) {
+    const p = toSim(e);
+    if (p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1) return;
+    paintPass(p.x, p.y, 0.062, 0.7);
+  }
+
+  cvs.addEventListener('pointerdown', (e) => {
+    cvs.setPointerCapture(e.pointerId);
+    painting = true; lastPaint = 0; paintAt(e);
+  });
+  cvs.addEventListener('pointermove', (e) => {
+    if (!painting) return;
+    const now = performance.now();
+    if (now - lastPaint < 16) return;
+    lastPaint = now;
+    paintAt(e);
+  });
+  const stop = () => { painting = false; };
+  cvs.addEventListener('pointerup', stop);
+  cvs.addEventListener('pointercancel', stop);
+  cvs.addEventListener('pointerleave', stop);
+
+  // ---- UI ---------------------------------------------------------------------
+  const el = (id) => document.getElementById(id);
+
+  const palWrap = el('palettes');
+  PALETTES.forEach((p, i) => {
+    const d = document.createElement('div');
+    d.className = 'sw' + (i === 0 ? ' on' : '');
+    d.style.background = `linear-gradient(90deg, rgb(${p.c[0].map(v => v * 255).join(',')}), rgb(${p.c[2].map(v => v * 255).join(',')}), rgb(${p.c[3].map(v => v * 255).join(',')}))`;
+    d.onclick = () => {
+      P.palette = i;
+      [...palWrap.children].forEach((c, j) => c.classList.toggle('on', j === i));
+      el('pname').textContent = p.name;
+    };
+    palWrap.appendChild(d);
+  });
+
+  const presWrap = el('presets');
+  PRESETS.forEach((pre, i) => {
+    const d = document.createElement('div');
+    d.className = 'pr' + (i === 0 ? ' on' : '');
+    d.textContent = pre.name;
+    d.onclick = () => {
+      Object.assign(P, { mu: pre.mu, sigma: pre.sigma, R: pre.R, substeps: pre.substeps });
+      norm = kernelNorm();
+      [el('mu'), el('sig'), el('rad')].forEach((s) => {});
+      el('mu').value = P.mu; el('sig').value = P.sigma; el('rad').value = P.R;
+      el('vmu').textContent = P.mu.toFixed(3);
+      el('vsig').textContent = P.sigma.toFixed(3);
+      el('vr').textContent = P.R;
+      [...presWrap.children].forEach((c, j) => c.classList.toggle('on', j === i));
+      autoSeed(4);
+    };
+    presWrap.appendChild(d);
+  });
+
+  function syncSliders() {
+    el('vmu').textContent = P.mu.toFixed(3);
+    el('vsig').textContent = P.sigma.toFixed(3);
+    el('vr').textContent = P.R;
+    el('vsp').textContent = P.substeps;
+  }
+
+  el('mu').oninput = (e) => { P.mu = +e.target.value; syncSliders(); };
+  el('sig').oninput = (e) => { P.sigma = +e.target.value; syncSliders(); };
+  el('rad').oninput = (e) => { P.R = +e.target.value; norm = kernelNorm(); syncSliders(); };
+  el('spd').oninput = (e) => { P.substeps = +e.target.value; syncSliders(); };
+
+  el('seed').onclick = () => autoSeed(4);
+  el('rand').onclick = () => {
+    P.mu = 0.10 + Math.random() * 0.16;
+    P.sigma = 0.008 + Math.random() * 0.04;
+    P.R = 7 + Math.floor(Math.random() * 12);
+    norm = kernelNorm();
+    el('mu').value = P.mu; el('sig').value = P.sigma; el('rad').value = P.R;
+    syncSliders();
+    [...presWrap.children].forEach((c) => c.classList.remove('on'));
+    autoSeed(5);
+  };
+  el('clear').onclick = () => clearState();
+
+  const panel = el('panel');
+  el('toggle').onclick = () => panel.classList.toggle('collapsed');
+
+  // ---- loop -------------------------------------------------------------------
+  let frames = 0, fpsT = performance.now(), fps = 0;
+
+  function frame() {
+    resize();
+    while (blobs.length) { const b = blobs.shift(); paintPass(b.x, b.y, b.r, b.a); }
+    for (let i = 0; i < P.substeps; i++) simStep();
+    draw();
+
+    frames++;
+    const now = performance.now();
+    if (now - fpsT > 500) {
+      fps = Math.round(frames * 1000 / (now - fpsT));
+      el('fps').textContent = fps + ' fps';
+      frames = 0; fpsT = now;
+    }
+    requestAnimationFrame(frame);
+  }
+
+  // ---- debug hooks (used by the build script, harmless at runtime) --------------
+  window.__lenia = {
+    P, state, stats,
+    step(n = 1) { for (let i = 0; i < n; i++) simStep(); draw(); },
+    draw,
+    seed, seedNoise, seedColonies, autoSeed, clearState, rerollNoise, fillPass, paintPass,
+    set(p) { Object.assign(P, p); norm = kernelNorm(); syncSliders(); },
+  };
+
+  norm = kernelNorm();
+  syncSliders();
+  el('mu').value = P.mu; el('sig').value = P.sigma; el('rad').value = P.R;
+  autoSeed(4);
+  draw();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

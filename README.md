@@ -1,4 +1,16 @@
-# Fluid — WebGL2 stable fluids
+# Graphics toys
+
+Single-file GPU demos, no build step, no dependencies. Each one is a folder with an
+`index.html` you can open offline; they share nothing but this repository.
+
+| demo | what it is | live |
+|---|---|---|
+| **Fluid** | WebGL2 stable fluids you can stir with the mouse | <https://yusiwen.cn/fluid-webgl/> |
+| **Lenia** | continuous cellular life — colonies that grow and colonise the dish | <https://yusiwen.cn/fluid-webgl/lenia/> |
+
+---
+
+## Fluid — WebGL2 stable fluids
 
 [![Fluid — WebGL2 stable fluids](assets/screenshot.jpg)](index.html)
 
@@ -107,6 +119,66 @@ that curls and smoke that fades.
 - M. J. Harris, *Fast Fluid Dynamics Simulation on the GPU*, GPU Gems ch. 38, 2004.
 - P. Dobryakov, [WebGL-Fluid-Simulation](https://github.com/PavelDoGreat/WebGL-Fluid-Simulation) (MIT) — the parameter
   choices, bloom prefilter and palette idea follow this well-known implementation.
+
+## Lenia — continuous life
+
+[![Lenia](lenia/assets/screenshot.jpg)](lenia/index.html)
+
+Live: **<https://yusiwen.cn/fluid-webgl/lenia/>**
+
+Bert Chan's *Lenia* (2019): Conway's Game of Life with a continuous state, a ring-shaped
+convolution kernel and a smooth growth function, iterated on a torus.
+
+```
+A(t+dt) = clamp( A + dt * ( 2 * exp( -( (K*A - mu) / sigma )^2 / 2 ) - 1 ), 0, 1 )
+```
+
+`K*A` is the neighbourhood average weighted by a ring peaking at `R/2`, normalised so the
+field is compared against `mu` on a `0..1` scale. Nothing else happens: no velocity, no
+particles, no advection. Everything you see is that one line.
+
+![demo](lenia/assets/demo.gif)
+
+### Controls
+
+| | |
+|---|---|
+| drag (mouse / touch) | paint a blob; colonies grow out of it |
+| preset | four parameter regimes, different "species" |
+| MU / SIGMA | growth centre and width — the two numbers that decide what lives |
+| R | kernel radius in cells |
+| SPEED | simulation substeps per frame |
+| SEED / RANDOM / CLEAR | respawn colonies / new random parameters / empty the dish |
+
+### Species
+
+| preset | mu | sigma | R | what it does |
+|---|---:|---:|---:|---|
+| CELLS | 0.145 | 0.024 | 13 | packed round cells with bright membranes |
+| FOLDS | 0.250 | 0.035 | 7 | convoluted folds with beaded chains |
+| WORMS | 0.300 | 0.035 | 15 | thick meandering tubes |
+| SPECKS | 0.100 | 0.015 | 11 | small dotted cells, tissue-section look |
+
+### Notes
+
+- **The grid is 192², square and independent of the canvas.** The field is drawn centred, so
+  creatures keep their shape on a wide screen instead of being stretched.
+- **Colonies always fill the dish.** With these parameters single-channel Lenia is bistable:
+  a seed either dies or spreads until the torus is saturated. There is no sparse-glider
+  regime at this scale — the famous roaming orbium needs its exact 26×26 seed, which is why
+  this demo grows colonies from noise instead.
+- **A blob smaller than the kernel dies.** The brush radius is ~12 cells for `R = 13`; paint
+  thinner than that and the growth term never sees enough neighbourhood to fire.
+- **Cost:** the convolution is a direct gather of `(2R+1)²` taps, no separable trick (the ring
+  kernel is not separable). At `R = 13` that is 729 taps × 36 864 cells ≈ 27 M texture reads
+  per substep, about 0.5 ms on an M4, so two substeps per frame is free.
+
+### References
+
+- B. W. Chan, *Lenia: Biology of Artificial Life*, Complex Systems 28(3), 2019.
+- S. Rafler, *Generalization of Conway's Game of Life to a continuous domain — SmoothLife*, 2011.
+- The kernel/growth parameterisation and the creature sets come from Chan's paper and the
+  [Lenia repository](https://github.com/Chakazul/Lenia) (MIT).
 
 ## License
 

@@ -22,6 +22,7 @@ a single file.
 | **Slime** | 262k Physarum agents, one rule each — a transport network | <https://yusiwen.cn/webgl-lab/slime/> |
 | **Blob** | raymarched SDF liquid metal, smooth-min spheres | <https://yusiwen.cn/webgl-lab/blob/> |
 | **Lorenz** | chaotic attractor — 37k particles, one ODE | <https://yusiwen.cn/webgl-lab/lorenz/> |
+| **Cloth** | Verlet + constraint relaxation, drag it around | <https://yusiwen.cn/webgl-lab/cloth/> |
 
 ---
 
@@ -362,6 +363,39 @@ single spiral; near `ρ ≈ 24` the attractor collapses towards a fixed point. T
   opening image shows orbits rather than the seeded ring.
 - Cost 0.5–0.8 ms/frame.
 
-## License
+## Cloth
 
+[![Cloth](cloth/assets/screenshot.jpg)](cloth/index.html)
+
+Live: **<https://yusiwen.cn/webgl-lab/cloth/>**
+
+![demo](cloth/assets/demo.gif)
+
+2 816 points on a 64×44 grid, integrated with position-based Verlet — there is no velocity
+variable at all, only the last position:
+
+```
+x' = x + (x - x_prev)·damping + a·dt²
+```
+
+Then six relaxation passes over ~15 000 constraints of three families: **structural** (right and
+down neighbours), **shear** (both diagonals) and **bend** (two cells away). Each pass moves both
+endpoints halfway back to the rest length, and the pin at the top edge has infinite mass. Normals
+come from finite differences on the grid; the surface is shaded two-sided.
+
+- **Bend constraints are not optional.** With structural + shear only, the sheet folds into a
+  string of spaghetti the moment it is pushed; the two-away constraints are what give it the
+  memory of a flat sheet. They also make the `stiffness` slider meaningful: `1×` is almost
+  liquid, `12×` is nearly inextensible.
+- **Do not cull back faces.** The sheet is a two-sided surface, and `CULL_FACE` with the grid's
+  winding makes half the cloth disappear as it curls towards the camera.
+- **A dragged point must be a spring, not a pin.** Snapping the grabbed vertex to the pointer
+  every frame turns the sheet into a one-pixel needle within 16 ms — the fix is a target the
+  vertex chases at ~30 % per frame, which is also what makes the pull feel like fabric.
+- **Wind has to be in the same units as gravity** (`force · dt²`). The first version scaled the
+  wind term by `dt²` alone and it was two orders of magnitude too small — the sheet was perfectly
+  still at every slider position.
+- Physics costs ~2 ms/frame for 2 816 points × 6 iterations in plain JS; the GPU only draws.
+
+## License
 MIT — see [LICENSE](LICENSE).

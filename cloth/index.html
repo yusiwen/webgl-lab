@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cloth — 约束松弛</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23080a0d'/%3E%3Cpath d='M5 8h22M5 16h22M5 24h22M11 8v16M21 8v16' stroke='%23ff6f91' stroke-width='2.2' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #06080b;
+    --panel-bg: rgba(24, 16, 20, .62);
+    --panel-line: rgba(255, 180, 195, .16);
+    --text: #f6dfe4;
+    --dim: #9c7d86;
+    --accent: #ff6f91;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; }
+  body {
+    font: 12px/1.45 -apple-system, "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+    color: var(--text); -webkit-font-smoothing: antialiased; touch-action: none;
+  }
+  #c { display: block; width: 100vw; height: 100vh; touch-action: none; cursor: grab; }
+  #c.drag { cursor: grabbing; }
+
+  #back {
+    position: fixed; top: 14px; left: 16px; z-index: 6;
+    font-size: 10px; letter-spacing: .14em; text-transform: uppercase;
+    color: rgba(246, 223, 228, .40); text-decoration: none; transition: color .15s;
+  }
+  #back:hover { color: rgba(246, 223, 228, .92); }
+
+  #lang {
+    position: fixed; top: 12px; left: 62px; z-index: 6;
+    font: inherit; font-size: 9.5px; letter-spacing: .12em; text-transform: uppercase;
+    color: rgba(246, 223, 228, .42); background: transparent; cursor: pointer;
+    border: 1px solid rgba(246, 223, 228, .16); border-radius: 999px; padding: 2px 7px;
+    transition: color .15s, border-color .15s;
+  }
+  #lang:hover { color: rgba(246, 223, 228, .95); border-color: rgba(246, 223, 228, .45); }
+
+  #panel {
+    position: fixed; top: 16px; right: 16px; width: 236px;
+    background: var(--panel-bg); border: 1px solid var(--panel-line); border-radius: 14px;
+    padding: 14px 14px 12px;
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    box-shadow: 0 18px 50px rgba(0, 0, 0, .5);
+    transition: transform .28s cubic-bezier(.4, 0, .2, 1), opacity .28s;
+    user-select: none;
+  }
+  #panel.collapsed { transform: translateX(calc(100% + 24px)); opacity: 0; pointer-events: none; }
+
+  .row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .label { color: var(--dim); letter-spacing: .1em; text-transform: uppercase; font-size: 9px; }
+  .val { color: var(--accent); font-variant-numeric: tabular-nums; font-size: 10px; }
+
+  #palettes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin: 2px 0 12px; }
+  .sw { height: 16px; border-radius: 4px; cursor: pointer; border: 1px solid rgba(255,255,255,.08); opacity: .55; transition: opacity .15s, transform .15s; }
+  .sw:hover { opacity: .85; }
+  .sw.on { opacity: 1; transform: scale(1.05); box-shadow: 0 0 0 1px var(--accent); }
+
+  input[type=range] {
+    -webkit-appearance: none; appearance: none; width: 100%; height: 2px; margin: 4px 0 10px;
+    background: rgba(255, 180, 195, .22); border-radius: 2px; outline: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 11px; height: 11px; border-radius: 50%;
+    background: var(--accent); box-shadow: 0 0 8px rgba(255, 111, 145, .7); cursor: pointer;
+  }
+  input[type=range]::-moz-range-thumb {
+    width: 11px; height: 11px; border: 0; border-radius: 50%; background: var(--accent);
+  }
+
+  #buttons { display: flex; gap: 5px; margin-top: 4px; }
+  .btn {
+    flex: 1; padding: 6px 0; text-align: center; cursor: pointer; font-size: 10px;
+    letter-spacing: .1em; color: var(--text); border: 1px solid var(--panel-line); border-radius: 7px;
+    transition: background .15s, border-color .15s;
+  }
+  .btn:hover { background: rgba(255, 111, 145, .12); border-color: rgba(255, 111, 145, .4); }
+  .btn.on { color: #16070b; background: var(--accent); border-color: var(--accent); font-weight: 600; }
+
+  #toggle {
+    position: fixed; top: 16px; right: 16px; width: 30px; height: 30px; z-index: 5;
+    display: grid; place-items: center; cursor: pointer; color: var(--dim);
+    border: 1px solid transparent; border-radius: 8px;
+    transition: transform .28s cubic-bezier(.4,0,.2,1), color .15s;
+  }
+  #toggle:hover { color: var(--text); border-color: var(--panel-line); }
+  #panel:not(.collapsed) ~ #toggle { transform: translateX(-246px); }
+
+  #hud {
+    position: fixed; left: 16px; bottom: 14px; pointer-events: none;
+    color: var(--dim); letter-spacing: .06em; text-transform: uppercase; font-size: 10px;
+  }
+  #hud b { color: var(--text); font-weight: 500; }
+
+  #err {
+    position: fixed; inset: 0; display: none; place-content: center; padding: 40px;
+    background: rgba(6, 8, 11, .94); color: #ff9a9a; white-space: pre-wrap; z-index: 20;
+    font-size: 12px; line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+<a id="back" href="../">← lab</a>
+<button id="lang" type="button">EN</button>
+<canvas id="c"></canvas>
+
+<div id="panel">
+  <div class="row"><span class="label" data-i18n="palette">palette</span><span class="val" id="pname">ROSE</span></div>
+  <div id="palettes"></div>
+
+  <div class="row"><span class="label" data-i18n="stiff">stiffness</span><span class="val" id="vst"></span></div>
+  <input type="range" id="stiff" min="1" max="12" step="1" value="6">
+
+  <div class="row"><span class="label">GRAVITY</span><span class="val" id="vgr"></span></div>
+  <input type="range" id="grav" min="0" max="24" step="0.5" value="9">
+
+  <div class="row"><span class="label" data-i18n="wind">wind</span><span class="val" id="vwd"></span></div>
+  <input type="range" id="wind" min="0" max="2" step="0.05" value="0.9">
+
+  <div id="buttons">
+    <div class="btn on" id="spin" data-i18n="spin">SPIN</div>
+    <div class="btn" id="reset" data-i18n="reset">DROP</div>
+  </div>
+</div>
+
+<div id="toggle">☰</div>
+<div id="hud"><b>CLOTH</b> · <span id="pts">–</span> · <span id="fps">–</span> fps · <span data-i18n="hint">drag the sheet · wheel to zoom</span></div>
+<div id="err"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const cvs = document.getElementById('c');
+  const errBox = document.getElementById('err');
+  const fail = (msg) => { errBox.style.display = 'grid'; errBox.textContent = msg; throw new Error(msg); };
+
+  const gl = cvs.getContext('webgl2', { alpha: false, depth: true, antialias: true,
+                                       powerPreference: 'high-performance', preserveDrawingBuffer: true });
+  if (!gl) fail('这个浏览器没有 WebGL2。');
+
+  // ---- cloth state -------------------------------------------------------------
+  const GW = 64, GH = 44, NP = GW * GH;
+  const SPACING = 2.0 / (GW - 1);          // the sheet is 2 units wide
+  const TOP = 0.78;
+
+  const px = new Float32Array(NP), py = new Float32Array(NP), pz = new Float32Array(NP);
+  const ox = new Float32Array(NP), oy = new Float32Array(NP), oz = new Float32Array(NP);
+  const pin = new Uint8Array(NP);
+
+  // constraints: structural, shear and bend, all solved the same way
+  const ci = [], cj = [], crest = [];
+  function addCon(a, b) {
+    const dx = px[a] - px[b], dy = py[a] - py[b], dz = pz[a] - pz[b];
+    ci.push(a); cj.push(b);
+    crest.push(Math.hypot(dx, dy, dz));
+  }
+
+  const idx = (x, y) => y * GW + x;
+
+  function buildConstraints() {
+    ci.length = 0; cj.length = 0; crest.length = 0;
+    for (let y = 0; y < GH; y++) {
+      for (let x = 0; x < GW; x++) {
+        const i = idx(x, y);
+        if (x + 1 < GW) addCon(i, idx(x + 1, y));          // structural
+        if (y + 1 < GH) addCon(i, idx(x, y + 1));
+        if (x + 1 < GW && y + 1 < GH) addCon(i, idx(x + 1, y + 1));   // shear
+        if (x > 0 && y + 1 < GH) addCon(i, idx(x - 1, y + 1));
+        if (x + 2 < GW) addCon(i, idx(x + 2, y));          // bend
+        if (y + 2 < GH) addCon(i, idx(x, y + 2));
+      }
+    }
+  }
+
+  function resetCloth() {
+    for (let y = 0; y < GH; y++) {
+      for (let x = 0; x < GW; x++) {
+        const i = idx(x, y);
+        const u = x / (GW - 1) - 0.5, v = y / (GH - 1);
+        px[i] = u * 2.0;
+        py[i] = TOP - v * (TOP + 1.0);
+        pz[i] = Math.sin(u * 7.0) * 0.02;                  // a wrinkle so it folds instead of lying flat
+        ox[i] = px[i]; oy[i] = py[i]; oz[i] = pz[i];
+        pin[i] = (y === 0) ? 1 : 0;                        // the top edge hangs from a rod
+      }
+    }
+    buildConstraints();
+  }
+
+  const P = {
+    stiff: 6, gravity: 9, wind: 0.9,
+    palette: 0, spin: true,
+  };
+
+  const PALETTES = [
+    { name: 'ROSE',   base: [0.95, 0.35, 0.52], deep: [0.28, 0.03, 0.12] },
+    { name: 'SILK',   base: [0.92, 0.90, 0.86], deep: [0.14, 0.14, 0.17] },
+    { name: 'INDIGO', base: [0.36, 0.44, 0.95], deep: [0.03, 0.05, 0.20] },
+    { name: 'LIME',   base: [0.60, 0.95, 0.40], deep: [0.05, 0.16, 0.06] },
+  ];
+
+  // ---- physics -----------------------------------------------------------------
+  const DAMP = 0.992, DT = 1 / 60, DT2 = DT * DT;
+  let time = 0;
+
+  function integrate() {
+    const g = -P.gravity * DT2;
+    const gust = P.wind * DT2 * 26 * (0.65 + 0.35 * Math.sin(time * 0.9));
+    for (let y = 0; y < GH; y++) {
+      for (let x = 0; x < GW; x++) {
+        const i = idx(x, y);
+        if (pin[i]) continue;
+        const vx = (px[i] - ox[i]) * DAMP;
+        const vy = (py[i] - oy[i]) * DAMP;
+        const vz = (pz[i] - oz[i]) * DAMP;
+        ox[i] = px[i]; oy[i] = py[i]; oz[i] = pz[i];
+        const wave = Math.sin(px[i] * 2.4 + time * 2.2) * 0.35 + Math.sin(py[i] * 1.7 - time * 1.5) * 0.25;
+        px[i] += vx;
+        py[i] += vy + g;
+        pz[i] += vz + gust * wave;
+      }
+    }
+  }
+
+  const drag = { active: false, index: -1, tx: 0, ty: 0, tz: 0, gx: 0, gy: 0 };
+
+  function solve() {
+    const iters = P.stiff;
+    for (let k = 0; k < iters; k++) {
+      for (let c = 0; c < ci.length; c++) {
+        const a = ci[c], b = cj[c];
+        const dx = px[b] - px[a], dy = py[b] - py[a], dz = pz[b] - pz[a];
+        const d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6;
+        const diff = (d - crest[c]) / d * 0.5;
+        const wa = pin[a] ? 0 : 1, wb = pin[b] ? 0 : 1;
+        const wsum = wa + wb;
+        if (wsum === 0) continue;
+        const ka = wa / wsum, kb = wb / wsum;
+        px[a] += dx * diff * ka; py[a] += dy * diff * ka; pz[a] += dz * diff * ka;
+        px[b] -= dx * diff * kb; py[b] -= dy * diff * kb; pz[b] -= dz * diff * kb;
+      }
+      // the grabbed point is a moving pin
+      if (drag.active && drag.index >= 0) {
+        px[drag.index] = drag.tx; py[drag.index] = drag.ty; pz[drag.index] = drag.tz;
+        ox[drag.index] = drag.tx; oy[drag.index] = drag.ty; oz[drag.index] = drag.tz;
+      }
+    }
+    // the grabbed point may have been moved by constraints; snap it back after every pass
+    if (drag.active && drag.index >= 0) {
+      px[drag.index] = drag.tx; py[drag.index] = drag.ty; pz[drag.index] = drag.tz;
+      ox[drag.index] = drag.tx; oy[drag.index] = drag.ty; oz[drag.index] = drag.tz;
+    }
+  }
+
+  // ---- GL setup ----------------------------------------------------------------
+  const VERT = `#version 300 es
+  in vec3 aPos;
+  in vec3 aNrm;
+  uniform mat4 uView, uProj;
+  uniform vec3 uLight;
+  out vec3 vNrm, vPos, vLight;
+  void main() {
+    vec4 vp = uView * vec4(aPos, 1.0);
+    gl_Position = uProj * vp;
+    vNrm = aNrm;
+    vPos = vp.xyz;
+    vLight = uLight;
+  }`;
+
+  const FRAG = `#version 300 es
+  precision highp float;
+  in vec3 vNrm, vPos, vLight;
+  uniform vec3 uBase, uDeep;
+  out vec4 o;
+  void main() {
+    vec3 n = normalize(vNrm);
+    vec3 v = normalize(-vPos);
+    vec3 l = normalize(vLight);
+    // cloth is two-sided: shade the side we can see
+    if (dot(n, v) < 0.0) n = -n;
+
+    float dif = clamp(dot(n, l), 0.0, 1.0);
+    float back = clamp(dot(n, -l), 0.0, 1.0) * 0.35;      // light bleeding through the weave
+    float spec = pow(clamp(dot(reflect(-l, n), v), 0.0, 1.0), 28.0) * 0.55;
+    float rim = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0);
+
+    vec3 col = mix(uDeep, uBase, 0.22 + 0.78 * dif);
+    col += uBase * back;
+    col += vec3(1.0, 0.94, 0.92) * spec;
+    col += uBase * rim * 0.55;
+
+    col = col / (1.0 + 0.18 * col);
+    o = vec4(pow(max(col, 0.0), vec3(0.4545)), 1.0);
+  }`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) fail('shader: ' + gl.getShaderInfoLog(s));
+    return s;
+  }
+  const prog = (() => {
+    const p = gl.createProgram();
+    gl.attachShader(p, compile(gl.VERTEX_SHADER, VERT));
+    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, FRAG));
+    gl.bindAttribLocation(p, 0, 'aPos');
+    gl.bindAttribLocation(p, 1, 'aNrm');
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) fail('link: ' + gl.getProgramInfoLog(p));
+    const u = {};
+    const count = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < count; i++) {
+      const info = gl.getActiveUniform(p, i);
+      u[info.name] = gl.getUniformLocation(p, info.name);
+    }
+    return { p, u };
+  })();
+
+  const verts = new Float32Array(NP * 6);        // position + normal, interleaved
+  const vbo = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, verts.byteLength, gl.DYNAMIC_DRAW);
+
+  const index = new Uint32Array((GW - 1) * (GH - 1) * 6);
+  {
+    let k = 0;
+    for (let y = 0; y < GH - 1; y++) {
+      for (let x = 0; x < GW - 1; x++) {
+        const a = idx(x, y), b = idx(x + 1, y), c = idx(x, y + 1), d = idx(x + 1, y + 1);
+        index[k++] = a; index[k++] = c; index[k++] = b;
+        index[k++] = b; index[k++] = c; index[k++] = d;
+      }
+    }
+  }
+  const ibo = gl.createBuffer();
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index, gl.STATIC_DRAW);
+
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+  gl.enableVertexAttribArray(1);
+  gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+
+  // ---- camera / matrices -------------------------------------------------------
+  const cam = { yaw: 0.18, pitch: 0.10, dist: 2.95 };
+
+  function mat4() { return new Float32Array(16); }
+  function perspective(out, fovy, aspect, near, far) {
+    const f = 1 / Math.tan(fovy / 2);
+    out.fill(0);
+    out[0] = f / aspect; out[5] = f; out[10] = (far + near) / (near - far); out[11] = -1;
+    out[14] = 2 * far * near / (near - far);
+    return out;
+  }
+  function lookAt(out, eye, center, up) {
+    let zx = eye[0] - center[0], zy = eye[1] - center[1], zz = eye[2] - center[2];
+    let l = Math.hypot(zx, zy, zz) || 1; zx /= l; zy /= l; zz /= l;
+    let xx = up[1] * zz - up[2] * zy, xy = up[2] * zx - up[0] * zz, xz = up[0] * zy - up[1] * zx;
+    l = Math.hypot(xx, xy, xz) || 1; xx /= l; xy /= l; xz /= l;
+    const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
+    out[0] = xx; out[1] = yx; out[2] = zx; out[3] = 0;
+    out[4] = xy; out[5] = yy; out[6] = zy; out[7] = 0;
+    out[8] = xz; out[9] = yz; out[10] = zz; out[11] = 0;
+    out[12] = -(xx * eye[0] + xy * eye[1] + xz * eye[2]);
+    out[13] = -(yx * eye[0] + yy * eye[1] + yz * eye[2]);
+    out[14] = -(zx * eye[0] + zy * eye[1] + zz * eye[2]);
+    out[15] = 1;
+    return out;
+  }
+
+  const view = mat4(), proj = mat4();
+
+  function updateCamera() {
+    const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+    const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+    const eye = [sy * cp * cam.dist, sp * cam.dist - 0.20, cy * cp * cam.dist];
+    lookAt(view, eye, [0, -0.20, 0], [0, 1, 0]);
+    const aspect = cvs.width / Math.max(1, cvs.height);
+    perspective(proj, 0.95, aspect, 0.1, 50);
+  }
+
+  // project a world point to screen coords (for picking)
+  function project(p) {
+    const v = [
+      view[0] * p[0] + view[4] * p[1] + view[8] * p[2] + view[12],
+      view[1] * p[0] + view[5] * p[1] + view[9] * p[2] + view[13],
+      view[2] * p[0] + view[6] * p[1] + view[10] * p[2] + view[14],
+    ];
+    const cw = -v[2];
+    const x = (proj[0] * v[0]) / cw;
+    const y = (proj[5] * v[1]) / cw;
+    return [(x * 0.5 + 0.5) * cvs.width, (0.5 - y * 0.5) * cvs.height, cw];
+  }
+
+  // ---- normals + upload --------------------------------------------------------
+  function updateNormals() {
+    for (let y = 0; y < GH; y++) {
+      for (let x = 0; x < GW; x++) {
+        const i = idx(x, y);
+        const ir = idx(Math.min(GW - 1, x + 1), y), il = idx(Math.max(0, x - 1), y);
+        const id = idx(x, Math.min(GH - 1, y + 1)), iu = idx(x, Math.max(0, y - 1));
+        const ax = px[ir] - px[il], ay = py[ir] - py[il], az = pz[ir] - pz[il];
+        const bx = px[id] - px[iu], by = py[id] - py[iu], bz = pz[id] - pz[iu];
+        let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+        const l = Math.hypot(nx, ny, nz) || 1;
+        verts[i * 6] = px[i]; verts[i * 6 + 1] = py[i]; verts[i * 6 + 2] = pz[i];
+        verts[i * 6 + 3] = nx / l; verts[i * 6 + 4] = ny / l; verts[i * 6 + 5] = nz / l;
+      }
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, verts);
+  }
+
+  // ---- canvas sizing -----------------------------------------------------------
+  let W = 1, H = 1;
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+    W = Math.floor(innerWidth * dpr);
+    H = Math.floor(innerHeight * dpr);
+    if (cvs.width !== W || cvs.height !== H) { cvs.width = W; cvs.height = H; }
+  }
+  addEventListener('resize', resize, { passive: true });
+
+  function draw() {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, W, H);
+    gl.clearColor(0.024, 0.031, 0.043, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.disable(gl.CULL_FACE);      // the sheet is two-sided: back faces are still cloth
+
+    updateCamera();
+    gl.useProgram(prog.p);
+    gl.uniformMatrix4fv(prog.u.uView, false, view);
+    gl.uniformMatrix4fv(prog.u.uProj, false, proj);
+    gl.uniform3f(prog.u.uLight, 0.35, 0.75, 0.55);
+    const pal = PALETTES[P.palette];
+    gl.uniform3fv(prog.u.uBase, pal.base);
+    gl.uniform3fv(prog.u.uDeep, pal.deep);
+
+    gl.bindVertexArray(vao);
+    gl.drawElements(gl.TRIANGLES, index.length, gl.UNSIGNED_INT, 0);
+  }
+
+  // ---- input -------------------------------------------------------------------
+  let orbitting = false, lastX = 0, lastY = 0;
+
+  function pick(clientX, clientY) {
+    const r = cvs.getBoundingClientRect();
+    const mx = (clientX - r.left) * (W / r.width);
+    const my = (clientY - r.top) * (H / r.height);
+    let best = -1, bestD = 1e9;
+    for (let i = 0; i < NP; i++) {
+      const p = project([px[i], py[i], pz[i]]);
+      if (p[2] <= 0) continue;
+      const d = Math.hypot(p[0] - mx, p[1] - my);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    const dpr = W / r.width;
+    return bestD < 60 * dpr ? best : -1;
+  }
+
+  function screenToWorld(clientX, clientY) {
+    const r = cvs.getBoundingClientRect();
+    const x = ((clientX - r.left) / r.width) * 2 - 1;
+    const y = 1 - ((clientY - r.top) / r.height) * 2;
+    // undo the view rotation on the camera-facing plane, then scale by distance
+    const d = cam.dist;
+    const sx = x * d / proj[0];
+    const sy = y * d / proj[5];
+    const cy = Math.cos(cam.yaw), sy2 = Math.sin(cam.yaw);
+    const wx = sx * cy;
+    const wz = -sx * sy2;
+    return [wx, sy - 0.20];
+  }
+
+  cvs.addEventListener('pointerdown', (e) => {
+    try { cvs.setPointerCapture(e.pointerId); } catch (err) { /* synthetic pointer */ }
+    const i = pick(e.clientX, e.clientY);
+    if (i >= 0) {
+      drag.active = true; drag.index = i;
+      const w = screenToWorld(e.clientX, e.clientY);
+      drag.tx = w[0]; drag.ty = w[1]; drag.tz = pz[i];   // keep the depth it already has
+      drag.gx = w[0]; drag.gy = w[1];
+      cvs.classList.add('drag');
+    } else {
+      orbitting = true; lastX = e.clientX; lastY = e.clientY;
+    }
+  });
+
+  cvs.addEventListener('pointermove', (e) => {
+    if (drag.active) {
+      const w = screenToWorld(e.clientX, e.clientY);
+      drag.gx = w[0]; drag.gy = w[1];
+      return;
+    }
+    if (orbitting) {
+      cam.yaw += (e.clientX - lastX) * 0.008;
+      cam.pitch = Math.max(-0.9, Math.min(0.9, cam.pitch + (e.clientY - lastY) * 0.006));
+      lastX = e.clientX; lastY = e.clientY;
+      P.spin = false; el('spin').classList.remove('on');
+    }
+  });
+
+  const stop = () => { drag.active = false; drag.index = -1; orbitting = false; cvs.classList.remove('drag'); };
+  cvs.addEventListener('pointerup', stop);
+  cvs.addEventListener('pointercancel', stop);
+  cvs.addEventListener('pointerleave', stop);
+
+  cvs.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    cam.dist = Math.min(7, Math.max(1.4, cam.dist * Math.exp(e.deltaY * 0.0012)));
+  }, { passive: false });
+
+  // ---- UI ---------------------------------------------------------------------
+  const el = (id) => document.getElementById(id);
+
+  const palWrap = el('palettes');
+  PALETTES.forEach((p, i) => {
+    const d = document.createElement('div');
+    d.className = 'sw' + (i === 0 ? ' on' : '');
+    const rgb = (c) => `rgb(${c.map((v) => Math.round(Math.min(1, v) * 255)).join(',')})`;
+    d.style.background = `linear-gradient(90deg, ${rgb(p.deep)}, ${rgb(p.base)})`;
+    d.onclick = () => {
+      P.palette = i;
+      [...palWrap.children].forEach((c, j) => c.classList.toggle('on', j === i));
+      el('pname').textContent = p.name;
+    };
+    palWrap.appendChild(d);
+  });
+
+  function sync() {
+    el('vst').textContent = P.stiff + '×';
+    el('vgr').textContent = P.gravity.toFixed(1);
+    el('vwd').textContent = P.wind.toFixed(2);
+  }
+
+  el('stiff').oninput = (e) => { P.stiff = +e.target.value; sync(); };
+  el('grav').oninput = (e) => { P.gravity = +e.target.value; sync(); };
+  el('wind').oninput = (e) => { P.wind = +e.target.value; sync(); };
+  el('spin').onclick = () => { P.spin = !P.spin; el('spin').classList.toggle('on', P.spin); };
+  el('reset').onclick = () => resetCloth();
+
+  const panel = el('panel');
+  el('toggle').onclick = () => panel.classList.toggle('collapsed');
+
+  // ---- loop -------------------------------------------------------------------
+  let frames = 0, fpsT = performance.now();
+
+  function advance() {
+    time += DT;
+    // the grabbed point chases the pointer instead of teleporting: a hard pin
+    // snaps the sheet into a needle in one frame
+    if (drag.active) {
+      drag.tx += (drag.gx - drag.tx) * 0.30;
+      drag.ty += (drag.gy - drag.ty) * 0.30;
+    }
+    integrate();
+    solve();
+    updateNormals();
+  }
+
+  function loop() {
+    resize();
+    if (P.spin) cam.yaw += 0.0016;
+    advance();
+    draw();
+    frames++;
+    const now = performance.now();
+    if (now - fpsT > 500) {
+      el('fps').textContent = Math.round(frames * 1000 / (now - fpsT));
+      frames = 0; fpsT = now;
+    }
+    requestAnimationFrame(loop);
+  }
+
+  el('pts').textContent = NP.toLocaleString('en-US');
+
+  window.__cl = {
+    P, cam, advance, draw, resetCloth,
+    set(p) { Object.assign(P, p); sync(); },
+    warm(n) { for (let i = 0; i < n; i++) advance(); draw(); },
+    dragPoint(i, x, y, z) {
+      drag.active = true; drag.index = i;
+      drag.tx = x; drag.ty = y; drag.gx = x; drag.gy = y;
+      drag.tz = z === undefined ? pz[i] : z;
+    },
+    release() { drag.active = false; drag.index = -1; },
+    // how far the sheet sags below its pinned top edge
+    stats() {
+      let minY = 1e9, maxDrop = 0, sumDrop = 0;
+      for (let i = 0; i < NP; i++) {
+        if (py[i] < minY) minY = py[i];
+        if (pin[i]) continue;
+        const d = TOP - py[i];
+        sumDrop += d; if (d > maxDrop) maxDrop = d;
+      }
+      let n = 0; for (let i = 0; i < NP; i++) if (!pin[i]) n++;
+      return { bottom: +minY.toFixed(3), maxDrop: +maxDrop.toFixed(3), meanDrop: +(sumDrop / n).toFixed(3) };
+    },
+    cost() {
+      const t0 = performance.now();
+      for (let i = 0; i < 60; i++) advance();
+      return +((performance.now() - t0) / 60).toFixed(2);
+    },
+  };
+
+  resize();
+  sync();
+  resetCloth();
+  for (let i = 0; i < 200; i++) advance();   // let it fall and settle before the first paint
+  draw();
+  requestAnimationFrame(loop);
+})();
+</script>
+
+<script>
+/* ---- zh/en toggle (inline so the demo stays a single file) ------------------ */
+(() => {
+  const DICT = {
+    zh: { palette: '调色板', stiff: '硬度', wind: '风', spin: '自转', reset: '重放',
+          hint: '拖动布面 · 滚轮缩放' },
+    en: { palette: 'palette', stiff: 'stiffness', wind: 'wind', spin: 'SPIN', reset: 'DROP',
+          hint: 'drag the sheet · wheel to zoom' },
+  };
+  const btn = document.getElementById('lang');
+
+  function initialLang() {
+    const q = new URLSearchParams(location.search).get('lang');
+    if (q === 'zh' || q === 'en') return q;
+    try {
+      const saved = localStorage.getItem('webgl-lab.lang');
+      if (saved === 'zh' || saved === 'en') return saved;
+    } catch (e) { /* storage blocked */ }
+    return (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+  }
+
+  let lang = initialLang();
+
+  function apply(l) {
+    lang = l;
+    const d = DICT[l];
+    document.documentElement.lang = l === 'zh' ? 'zh-CN' : 'en';
+    document.querySelectorAll('[data-i18n]').forEach((el) => {
+      const s = d[el.dataset.i18n];
+      if (s == null) return;
+      if (el.dataset.i18nAttr) el.setAttribute(el.dataset.i18nAttr, s);
+      else el.textContent = s;
+    });
+    btn.textContent = l === 'zh' ? 'EN' : '中';
+    btn.title = l === 'zh' ? '切换成英文' : '切换到中文';
+    try { localStorage.setItem('webgl-lab.lang', l); } catch (e) { /* ignore */ }
+  }
+
+  btn.addEventListener('click', () => apply(lang === 'zh' ? 'en' : 'zh'));
+  apply(lang);
+})();
+</script>
+</body>
+</html>

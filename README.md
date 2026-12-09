@@ -25,6 +25,7 @@ a single file.
 | **Cloth** | Verlet + constraint relaxation, drag it around | <https://yusiwen.cn/webgl-lab/cloth/> |
 | **Galaxy** | Barnes-Hut N-body — 10k stars, O(n log n) | <https://yusiwen.cn/webgl-lab/galaxy/> |
 | **Boids** | 3D flocking — separation, alignment, cohesion | <https://yusiwen.cn/webgl-lab/boids/> |
+| **Ripple** | 2D wave equation — ping-pong floats, refraction | <https://yusiwen.cn/webgl-lab/ripple/> |
 
 ---
 
@@ -471,6 +472,42 @@ a soft shove back from the walls and the pointer.
   inverse-square reaches hundreds and the flock detonates.
 - ~2 ms/frame for 3 000 birds in plain JS; the GPU draws 6 000 line vertices plus 3 000 points
   additively.
+
+## Ripple (2D wave equation)
+
+[![Ripple](ripple/assets/screenshot.jpg)](ripple/index.html)
+
+Live: **<https://yusiwen.cn/webgl-lab/ripple/>**
+
+![demo](ripple/assets/demo.gif)
+
+A 512² height field stepped with `h_next = 2h - h_prev + c²∇²h` on a five-point stencil,
+ping-ponged between two RGBA16F textures (the two previous heights live in `.r` and `.g`, so one
+texture is enough state). Walls mirror their inside neighbour, so waves reflect instead of dying at
+the edge; the pointer and the rain queue up to eight gaussian impulses that the step pass stamps in.
+
+The surface is shaded by refracting a procedural tiled floor through it: normals from the height
+gradient, a displaced lookup into the tile pattern, plus a Blinn-ish specular and a crest glow.
+
+- **An array uniform has to be looked up with its `[0]` index.** `getUniformLocation(p, "uDrop")`
+  returns `null` for `uniform vec4 uDrop[8]` on some drivers, and `gl.uniform4fv(null, …)` is a
+  **silent no-op** — no error, no warning, the drops simply never arrive and the water stays a
+  mirror. Look the location up from `getActiveUniform().name` (which may or may not carry the
+  suffix) and fall back to `name + "[0]"`. Same family of bug as `readPixels` on a float
+  attachment: WebGL prefers to do nothing quietly.
+- **Check the units of a gaussian blob.** The drop radius was authored in uv (0.02) but used as a
+  texel radius, so the impulse was ~1/50 of a texel wide and `exp(-400)` rounded it to exactly
+  zero at every sample. Cost: an hour of staring at a field that "should" be moving. The fix is one
+  multiply (`r = dp.z * SIM`).
+- **Measure the field, not the picture.** `probe()` reads the RGBA16F state back with
+  `readPixels(RGBA, FLOAT)` — this *does* work on ANGLE where RG16F did not — and reports min/max/
+  mean. A `raw` mode that paints `abs(h)` straight to the screen separates "the sim is dead" from
+  "the shading is dead"; without it the flat image is ambiguous.
+- Amplitude tuning is real work: a -0.02 dent is invisible once it is turned into a normal
+  (`hx * 46`), so the visible scale is ~0.2–0.3, and the normal/refraction multipliers have to come
+  down as the amplitude goes up or the water turns into blobs of glass.
+- Two explicit steps per frame keeps the wave scheme stable at 60 Hz (c²·dt² stays small) and makes
+  the propagation read as water rather than syrup.
 
 ## License
 

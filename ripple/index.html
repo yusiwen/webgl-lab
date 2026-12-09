@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ripple — 二维波动方程</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23040a12'/%3E%3Cg fill='none' stroke='%237fd7ff' stroke-width='1.8'%3E%3Ccircle cx='16' cy='16' r='3'/%3E%3Ccircle cx='16' cy='16' r='7' opacity='.6'/%3E%3Ccircle cx='16' cy='16' r='11' opacity='.3'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #04080f;
+    --panel-bg: rgba(10, 20, 32, .60);
+    --panel-line: rgba(140, 210, 255, .16);
+    --text: #dbeaf8;
+    --dim: #71869c;
+    --accent: #7fd7ff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; }
+  body {
+    font: 12px/1.45 -apple-system, "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+    color: var(--text); -webkit-font-smoothing: antialiased; touch-action: none;
+  }
+  #c { display: block; width: 100vw; height: 100vh; touch-action: none; cursor: crosshair; }
+
+  #back {
+    position: fixed; top: 14px; left: 16px; z-index: 6;
+    font-size: 10px; letter-spacing: .14em; text-transform: uppercase;
+    color: rgba(219, 234, 248, .40); text-decoration: none; transition: color .15s;
+  }
+  #back:hover { color: rgba(219, 234, 248, .92); }
+
+  #lang {
+    position: fixed; top: 12px; left: 62px; z-index: 6;
+    font: inherit; font-size: 9.5px; letter-spacing: .12em; text-transform: uppercase;
+    color: rgba(219, 234, 248, .42); background: transparent; cursor: pointer;
+    border: 1px solid rgba(219, 234, 248, .16); border-radius: 999px; padding: 2px 7px;
+    transition: color .15s, border-color .15s;
+  }
+  #lang:hover { color: rgba(219, 234, 248, .95); border-color: rgba(219, 234, 248, .45); }
+
+  #panel {
+    position: fixed; top: 16px; right: 16px; width: 226px;
+    background: var(--panel-bg); border: 1px solid var(--panel-line); border-radius: 14px;
+    padding: 14px 14px 12px;
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    box-shadow: 0 18px 50px rgba(0, 0, 0, .5);
+    transition: transform .28s cubic-bezier(.4, 0, .2, 1), opacity .28s;
+    user-select: none;
+  }
+  #panel.collapsed { transform: translateX(calc(100% + 24px)); opacity: 0; pointer-events: none; }
+
+  .row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .label { color: var(--dim); letter-spacing: .1em; text-transform: uppercase; font-size: 9px; }
+  .val { color: var(--accent); font-variant-numeric: tabular-nums; font-size: 10px; }
+
+  #palettes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin: 2px 0 12px; }
+  .sw { height: 16px; border-radius: 4px; cursor: pointer; border: 1px solid rgba(255,255,255,.08); opacity: .5; transition: opacity .15s, transform .15s; }
+  .sw:hover { opacity: .8; }
+  .sw.on { opacity: 1; transform: scale(1.05); box-shadow: 0 0 0 1px var(--accent); }
+
+  input[type=range] {
+    -webkit-appearance: none; appearance: none; width: 100%; height: 2px; margin: 4px 0 10px;
+    background: rgba(140, 210, 255, .22); border-radius: 2px; outline: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 11px; height: 11px; border-radius: 50%;
+    background: var(--accent); box-shadow: 0 0 8px rgba(127, 215, 255, .7); cursor: pointer;
+  }
+  input[type=range]::-moz-range-thumb {
+    width: 11px; height: 11px; border: 0; border-radius: 50%; background: var(--accent);
+  }
+
+  #buttons { display: flex; gap: 5px; margin-top: 4px; }
+  .btn {
+    flex: 1; padding: 6px 0; text-align: center; cursor: pointer; font-size: 10px;
+    letter-spacing: .1em; color: var(--text); border: 1px solid var(--panel-line); border-radius: 7px;
+    transition: background .15s, border-color .15s;
+  }
+  .btn:hover { background: rgba(127, 215, 255, .12); border-color: rgba(127, 215, 255, .4); }
+  .btn.on { color: #04080f; background: var(--accent); border-color: var(--accent); font-weight: 600; }
+
+  #toggle {
+    position: fixed; top: 16px; right: 16px; width: 30px; height: 30px; z-index: 5;
+    display: grid; place-items: center; cursor: pointer; color: var(--dim);
+    border: 1px solid transparent; border-radius: 8px;
+    transition: transform .28s cubic-bezier(.4,0,.2,1), color .15s;
+  }
+  #toggle:hover { color: var(--text); border-color: var(--panel-line); }
+  #panel:not(.collapsed) ~ #toggle { transform: translateX(-236px); }
+
+  #hud {
+    position: fixed; left: 16px; bottom: 14px; pointer-events: none;
+    color: var(--dim); letter-spacing: .06em; text-transform: uppercase; font-size: 10px;
+  }
+  #hud b { color: var(--text); font-weight: 500; }
+
+  #err {
+    position: fixed; inset: 0; display: none; place-content: center; padding: 40px;
+    background: rgba(4, 8, 15, .94); color: #ff9a9a; white-space: pre-wrap; z-index: 20;
+    font-size: 12px; line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+<a id="back" href="../">← lab</a>
+<button id="lang" type="button">EN</button>
+<canvas id="c"></canvas>
+
+<div id="panel">
+  <div class="row"><span class="label" data-i18n="palette">palette</span><span class="val" id="pname">POOL</span></div>
+  <div id="palettes"></div>
+
+  <div class="row"><span class="label" data-i18n="drop">drop</span><span class="val" id="vdrop"></span></div>
+  <input type="range" id="drop" min="0.2" max="3" step="0.05" value="1.35">
+
+  <div class="row"><span class="label" data-i18n="speed">wave speed</span><span class="val" id="vspeed"></span></div>
+  <input type="range" id="speed" min="0.1" max="0.48" step="0.01" value="0.34">
+
+  <div class="row"><span class="label" data-i18n="damp">damping</span><span class="val" id="vdamp"></span></div>
+  <input type="range" id="damp" min="0.90" max="0.9995" step="0.0005" value="0.9935">
+
+  <div class="row"><span class="label" data-i18n="zoom">zoom</span><span class="val" id="vzoom"></span></div>
+  <input type="range" id="zoom" min="0.6" max="2.6" step="0.05" value="1.35">
+
+  <div id="buttons">
+    <div class="btn on" id="rain" data-i18n="rain">RAIN</div>
+    <div class="btn" id="calm" data-i18n="calm">CALM</div>
+  </div>
+</div>
+
+<div id="toggle">☰</div>
+<div id="hud"><b>RIPPLE</b> · <span id="info">–</span> · <span id="fps">–</span> fps · <span data-i18n="hint">drag to disturb the water</span></div>
+<div id="err"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const cvs = document.getElementById('c');
+  const errBox = document.getElementById('err');
+  const fail = (m) => { errBox.style.display = 'grid'; errBox.textContent = m; throw new Error(m); };
+
+  const gl = cvs.getContext('webgl2', { alpha: false, depth: false, stencil: false, antialias: false,
+                                       powerPreference: 'high-performance', preserveDrawingBuffer: true });
+  if (!gl) fail('这个浏览器没有 WebGL2。');
+  const FLOAT = gl.getExtension('EXT_color_buffer_float');
+  if (!FLOAT) fail('这个浏览器不支持浮点渲染目标（EXT_color_buffer_float）。');
+
+  const P = {
+    drop: 1.35, speed: 0.34,    damp: 0.9935, zoom: 1.35,
+    rain: true, palette: 0,
+  };
+  const SIM = 512;             // the height field: 512² = 262 144 cells
+
+  // ---- shaders -----------------------------------------------------------------
+  const VS_QUAD = `#version 300 es
+  precision highp float;
+  out vec2 vUv;
+  void main() {
+    vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);   // 0,0 / 2,0 / 0,2
+    vUv = p;
+    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+  }`;
+
+  // one step of  h_tt = c² ∇²h  - damp * h_t   (explicit, so the two previous
+  // heights live in one texel: .r = h(t), .g = h(t-1))
+  const FS_SIM = `#version 300 es
+  precision highp float;
+  in vec2 vUv;
+  uniform sampler2D uState;
+  uniform vec2 uTexel;
+  uniform float uC2, uDamp;
+  uniform float uReflect;                      // 1 = hard walls, 0 = absorbing
+  uniform vec4 uDrop[8];                       // xy = centre, z = radius, w = amount
+  uniform int uDropCount;
+  out vec4 o;
+
+  void main() {
+    vec2 st = texture(uState, vUv).rg;
+
+    float l = texture(uState, vUv - vec2(uTexel.x, 0.0)).r;
+    float r = texture(uState, vUv + vec2(uTexel.x, 0.0)).r;
+    float d = texture(uState, vUv - vec2(0.0, uTexel.y)).r;
+    float u = texture(uState, vUv + vec2(0.0, uTexel.y)).r;
+
+    // at the border, mirror the neighbour inside so the wall pushes back
+    if (vUv.x < uTexel.x) l = st.r;
+    if (vUv.x > 1.0 - uTexel.x) r = st.r;
+    if (vUv.y < uTexel.y) d = st.r;
+    if (vUv.y > 1.0 - uTexel.y) u = st.r;
+
+    float lap = (l + r + d + u) - 4.0 * st.r;
+    float h = 2.0 * st.r - st.g + uC2 * lap;
+    h *= uDamp;
+
+    for (int i = 0; i < 8; i++) {
+      if (i >= uDropCount) break;
+      vec4 dp = uDrop[i];
+      // the radius arrives in uv units; convert it to texels, otherwise the
+      // gaussian is narrower than a single texel and rounds to exactly zero
+      float dist = distance(vUv, dp.xy) * float(${SIM});
+      float r = dp.z * float(${SIM});
+      h += dp.w * exp(-dist * dist / (r * r));
+    }
+
+    o = vec4(h, st.r, 0.0, 1.0);
+  }`;
+
+  // height field -> water: refract a procedural tiled floor through the surface
+  const FS_DRAW = `#version 300 es
+  precision highp float;
+  in vec2 vUv;
+  uniform sampler2D uState;
+  uniform vec2 uTexel;
+  uniform float uZoom, uTime, uAspect;
+  uniform float uRaw;              // debug: paint the height field itself
+  uniform vec3 uDeep, uShallow, uLight, uSpec;
+  out vec4 o;
+
+  float floorPattern(vec2 p) {
+    // a tiled floor: grout lines plus a slow caustic wobble
+    vec2 g = abs(fract(p) - 0.5);
+    float line = smoothstep(0.46, 0.5, max(g.x, g.y));
+    float tile = 0.5 + 0.5 * sin(p.x * 3.1 + sin(p.y * 2.3)) * cos(p.y * 2.7);
+    return mix(0.32 + 0.18 * tile, 0.06, line);
+  }
+
+  void main() {
+    vec2 uv = (vUv - 0.5) / uZoom + 0.5;
+    float h  = texture(uState, uv).r;
+    float hx = texture(uState, uv + vec2(uTexel.x, 0.0)).r
+             - texture(uState, uv - vec2(uTexel.x, 0.0)).r;
+    float hy = texture(uState, uv + vec2(0.0, uTexel.y)).r
+             - texture(uState, uv - vec2(0.0, uTexel.y)).r;
+
+    if (uRaw > 0.5) {
+      o = vec4(abs(h) * 3.0, abs(hx) * 200.0, abs(hy) * 200.0, 1.0);
+      return;
+    }
+
+    // surface normal from the height gradient
+    vec3 n = normalize(vec3(-hx * 46.0, -hy * 46.0, 1.0));
+
+    // refraction: the floor seen through the water is displaced by the normal
+    vec2 refr = uv + n.xy * 0.30;
+    float floorC = floorPattern(refr * 13.0);
+
+    // a light from the upper left: bright crests, dark troughs
+    vec3 L = normalize(vec3(-0.45, 0.55, 0.72));
+    float diff = clamp(dot(n, L), 0.0, 1.0);
+    float spec = pow(clamp(dot(reflect(-L, n), vec3(0.0, 0.0, 1.0)), 0.0, 1.0), 90.0);
+
+    // depth tint: still water is deep blue, crests are brighter
+    vec3 col = mix(uDeep, uShallow, clamp(floorC * 0.9 + h * 3.0, 0.0, 1.0));
+    col *= 0.55 + 0.65 * diff;
+    col += uSpec * spec * 1.5;
+    col += uLight * pow(clamp(abs(h) * 14.0, 0.0, 1.0), 2.0) * 0.30;
+
+    // soft vignette keeps the edges from looking like a flat rectangle
+    vec2 q = vUv - 0.5;
+    col *= 1.0 - dot(q, q) * 0.55;
+
+    o = vec4(col, 1.0);
+  }`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) fail('shader:\n' + gl.getShaderInfoLog(s));
+    return s;
+  }
+  function program(fs) {
+    const p = gl.createProgram();
+    gl.attachShader(p, compile(gl.VERTEX_SHADER, VS_QUAD));
+    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) fail('link:\n' + gl.getProgramInfoLog(p));
+    const u = {};
+    const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < n; i++) {
+      const info = gl.getActiveUniform(p, i);
+      const name = info.name.replace(/\[0\]$/, '');
+      // An array uniform has to be looked up *with* its [0] index. Some drivers
+      // report the name as "uDrop" — querying that returns null, and
+      // uniform4fv(null, ...) is a silent no-op, so the drops never arrive.
+      let loc = gl.getUniformLocation(p, info.name);
+      if (loc === null && info.size > 1) loc = gl.getUniformLocation(p, name + '[0]');
+      u[name] = loc;
+    }
+    return { p, u };
+  }
+
+  const simProg = program(FS_SIM);
+  const drawProg = program(FS_DRAW);
+
+  // ---- ping-pong state textures -------------------------------------------------
+  function makeState() {
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, SIM, SIM, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) fail('帧缓冲不完整');
+    return { t, fb };
+  }
+  let A = makeState(), B = makeState();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+  const vao = gl.createVertexArray();       // fullscreen triangle, no attributes at all
+  gl.bindVertexArray(vao);
+
+  // ---- palette -----------------------------------------------------------------
+  const PALETTES = [
+    { name: 'POOL',  deep: [0.02, 0.09, 0.16], shallow: [0.10, 0.42, 0.55], light: [0.55, 0.90, 1.00], spec: [0.90, 0.98, 1.00] },
+    { name: 'MERCURY', deep: [0.03, 0.03, 0.05], shallow: [0.30, 0.32, 0.38], light: [0.85, 0.88, 0.95], spec: [1.00, 1.00, 1.00] },
+    { name: 'INK',   deep: [0.05, 0.02, 0.06], shallow: [0.34, 0.12, 0.36], light: [1.00, 0.52, 0.78], spec: [1.00, 0.80, 0.95] },
+    { name: 'JADE',  deep: [0.02, 0.07, 0.05], shallow: [0.10, 0.44, 0.30], light: [0.60, 1.00, 0.78], spec: [0.85, 1.00, 0.92] },
+  ];
+
+  // ---- drops: a tiny fixed-size queue, one frame's worth at a time --------------
+  const drops = new Float32Array(32);        // 8 slots × (x, y, radius, amount)
+  const dropQ = [];
+  function addDrop(x, y, amount, radius) {
+    dropQ.push([x, y, radius === undefined ? 0.012 : radius, amount]);
+    if (dropQ.length > 8) dropQ.shift();
+  }
+
+  function simStep() {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, B.fb);
+    gl.viewport(0, 0, SIM, SIM);
+    gl.useProgram(simProg.p);
+
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, A.t);
+    gl.uniform1i(simProg.u.uState, 0);
+    gl.uniform2f(simProg.u.uTexel, 1 / SIM, 1 / SIM);
+    gl.uniform1f(simProg.u.uC2, P.speed * P.speed * 2.0);
+    gl.uniform1f(simProg.u.uDamp, P.damp);
+    gl.uniform1f(simProg.u.uReflect, 1.0);
+
+    const n = dropQ.length;
+    drops.fill(0);
+    for (let i = 0; i < n; i++) {
+      drops[i * 4] = dropQ[i][0]; drops[i * 4 + 1] = dropQ[i][1];
+      drops[i * 4 + 2] = dropQ[i][2]; drops[i * 4 + 3] = dropQ[i][3];
+    }
+    gl.uniform4fv(simProg.u.uDrop, drops);
+    gl.uniform1i(simProg.u.uDropCount, n);
+    dropQ.length = 0;
+
+    gl.bindVertexArray(vao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const tmp = A; A = B; B = tmp;
+  }
+
+  function draw() {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, cvs.width, cvs.height);
+    gl.useProgram(drawProg.p);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, A.t);
+    gl.uniform1i(drawProg.u.uState, 0);
+    gl.uniform2f(drawProg.u.uTexel, 1 / SIM, 1 / SIM);
+    gl.uniform1f(drawProg.u.uZoom, P.zoom);
+    gl.uniform1f(drawProg.u.uTime, performance.now() * 0.001);
+    gl.uniform1f(drawProg.u.uAspect, cvs.width / cvs.height);
+    gl.uniform1f(drawProg.u.uRaw, 0.0);
+    const pal = PALETTES[P.palette];
+    gl.uniform3fv(drawProg.u.uDeep, pal.deep);
+    gl.uniform3fv(drawProg.u.uShallow, pal.shallow);
+    gl.uniform3fv(drawProg.u.uLight, pal.light);
+    gl.uniform3fv(drawProg.u.uSpec, pal.spec);
+    gl.bindVertexArray(vao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  // ---- resize ------------------------------------------------------------------
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+    const w = Math.floor(innerWidth * dpr), h = Math.floor(innerHeight * dpr);
+    if (cvs.width !== w || cvs.height !== h) { cvs.width = w; cvs.height = h; }
+  }
+  addEventListener('resize', resize, { passive: true });
+
+  // ---- input -------------------------------------------------------------------
+  let dragging = false, lastX = 0, lastY = 0;
+
+  function toSim(e) {
+    const r = cvs.getBoundingClientRect();
+    const nx = (e.clientX - r.left) / r.width;
+    const ny = 1 - (e.clientY - r.top) / r.height;
+    // the shader samples uv after the zoom, so undo it here
+    return [(nx - 0.5) / P.zoom + 0.5, (ny - 0.5) / P.zoom + 0.5];
+  }
+
+  cvs.addEventListener('pointerdown', (e) => {
+    try { cvs.setPointerCapture(e.pointerId); } catch (err) { /* synthetic pointer */ }
+    dragging = true;
+    const p = toSim(e);
+    lastX = p[0]; lastY = p[1];
+    addDrop(p[0], p[1], -P.drop * 0.15, 0.014);
+  });
+
+  cvs.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const p = toSim(e);
+    const d = Math.hypot(p[0] - lastX, p[1] - lastY);
+    if (d > 0.004) {
+      // strength follows the drag distance, so a slow drag is a gentle wake
+      addDrop(p[0], p[1], -P.drop * 0.07 * Math.min(3, d * 60), 0.013);
+      lastX = p[0]; lastY = p[1];
+    }
+  });
+
+  const up = () => { dragging = false; };
+  cvs.addEventListener('pointerup', up);
+  cvs.addEventListener('pointercancel', up);
+  cvs.addEventListener('pointerleave', up);
+
+  cvs.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    P.zoom = Math.min(2.6, Math.max(0.6, P.zoom * Math.exp(-e.deltaY * 0.0012)));
+    el('zoom').value = P.zoom; sync();
+  }, { passive: false });
+
+  // rain: a scatter of small drops, thinning out over time
+  let rainAcc = 0;
+  function rain(dt) {
+    if (!P.rain) return;
+    rainAcc += dt;
+    while (rainAcc > 0.055) {
+      rainAcc -= 0.055;
+      addDrop(Math.random(), Math.random(), -P.drop * (0.024 + Math.random() * 0.040), 0.0072);
+    }
+  }
+
+  // ---- UI ----------------------------------------------------------------------
+  const el = (id) => document.getElementById(id);
+
+  const palWrap = el('palettes');
+  PALETTES.forEach((p, i) => {
+    const d = document.createElement('div');
+    d.className = 'sw' + (i === 0 ? ' on' : '');
+    const rgb = (c) => `rgb(${c.map((v) => Math.round(v * 255)).join(',')})`;
+    d.style.background = `linear-gradient(90deg, ${rgb(p.deep)}, ${rgb(p.shallow)}, ${rgb(p.light)})`;
+    d.onclick = () => {
+      P.palette = i;
+      [...palWrap.children].forEach((c, j) => c.classList.toggle('on', j === i));
+      el('pname').textContent = p.name;
+    };
+    palWrap.appendChild(d);
+  });
+
+  function sync() {
+    el('vdrop').textContent = P.drop.toFixed(2);
+    el('vspeed').textContent = P.speed.toFixed(2);
+    el('vdamp').textContent = P.damp.toFixed(4);
+    el('vzoom').textContent = P.zoom.toFixed(2);
+  }
+
+  el('drop').oninput = (e) => { P.drop = +e.target.value; sync(); };
+  el('speed').oninput = (e) => { P.speed = +e.target.value; sync(); };
+  el('damp').oninput = (e) => { P.damp = +e.target.value; sync(); };
+  el('zoom').oninput = (e) => { P.zoom = +e.target.value; sync(); };
+  el('rain').onclick = () => { P.rain = !P.rain; el('rain').classList.toggle('on', P.rain); };
+  el('calm').onclick = () => clearState();
+
+  const panel = el('panel');
+  el('toggle').onclick = () => panel.classList.toggle('collapsed');
+
+  function clearState() {
+    for (const s of [A, B]) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, s.fb);
+      gl.clearColor(0, 0, 0, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  // ---- loop --------------------------------------------------------------------
+  let last = performance.now(), frames = 0, fpsT = performance.now();
+
+  function advance(dt) {
+    rain(dt);
+    // two integration steps per frame: the explicit wave scheme is stable only
+    // while c²·dt² stays small, and one step at 60 Hz looks sluggish
+    simStep();
+    simStep();
+  }
+
+  function loop(now) {
+    resize();
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    advance(dt);
+    draw();
+
+    frames++;
+    if (now - fpsT > 500) {
+      el('fps').textContent = Math.round(frames * 1000 / (now - fpsT));
+      frames = 0; fpsT = now;
+    }
+    requestAnimationFrame(loop);
+  }
+
+  el('info').textContent = SIM + '²';
+
+  window.__rp = {
+    P, advance, draw, addDrop, clearState,
+    set(p) { Object.assign(P, p); sync(); },
+    warm(n, dt) { for (let i = 0; i < n; i++) advance(dt === undefined ? 0.016 : dt); draw(); },
+    // read the surface back through the canvas: the float attachment is not
+    // readable on ANGLE, so measure the shaded result instead
+    stats() {
+      draw();
+      const w = 128, h = 80;
+      const px = new Uint8Array(w * h * 4);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      let sum = 0, mx = 0, lit = 0;
+      for (let i = 0; i < w * h; i++) {
+        const v = (px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2]) / 3;
+        sum += v; if (v > mx) mx = v; if (v > 40) lit++;
+      }
+      return { mean: +(sum / (w * h)).toFixed(1), max: mx, litPct: +(lit / (w * h) * 100).toFixed(1) };
+    },
+    // is the height field actually non-zero? read RGBA16F back (works on ANGLE
+    // where RG16F did not) and report the range
+    // does the *draw* shader actually see the height field?
+    raw(on) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, cvs.width, cvs.height);
+      gl.useProgram(drawProg.p);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, A.t);
+      gl.uniform1i(drawProg.u.uState, 0);
+      gl.uniform2f(drawProg.u.uTexel, 1 / SIM, 1 / SIM);
+      gl.uniform1f(drawProg.u.uZoom, P.zoom);
+      gl.uniform1f(drawProg.u.uRaw, on ? 1 : 0);
+      gl.bindVertexArray(vao);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      const locs = {};
+      for (const k in drawProg.u) locs[k] = drawProg.u[k] === null ? 'NULL' : 'ok';
+      const px = new Uint8Array(128 * 80 * 4);
+      gl.readPixels(0, 0, 128, 80, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      let sum = 0, mx = 0;
+      for (let i = 0; i < 128 * 80; i++) { const v = (px[i*4]+px[i*4+1]+px[i*4+2])/3; sum += v; if (v > mx) mx = v; }
+      return { locs, mean: +(sum / (128 * 80)).toFixed(1), max: mx };
+    },
+    dbg() {
+      gl.useProgram(simProg.p);
+      const names = {};
+      for (const k in simProg.u) names[k] = simProg.u[k] === null ? 'NULL' : 'ok';
+      const dc = gl.getUniform(simProg.p, simProg.u.uDropCount);
+      const dp = gl.getUniform(simProg.p, simProg.u.uDrop);
+      return { names, dropCount: dc, drop0: dp ? Array.from(dp).slice(0, 8) : String(dp),
+               queued: dropQ.length, drops0: Array.from(drops).slice(0, 8) };
+    },
+    queue(a) { addDrop(0.5, 0.5, a, 0.05); return dropQ.length; },
+    // isolation test: does a clear into the state FBO survive a read back?
+    fill(v) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, A.fb);
+      gl.viewport(0, 0, SIM, SIM);
+      gl.clearColor(v, v * 0.5, 0, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      const buf = new Float32Array(64 * 40 * 4);
+      gl.readPixels(0, 0, 64, 40, gl.RGBA, gl.FLOAT, buf);
+      const e = gl.getError();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      return { r: buf[0], g: buf[1], err: e };
+    },
+    oneStep() { simStep(); return this.probe(); },
+    probe(ox, oy, w0, h0) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, A.fb);
+      const w = w0 || 64, h = h0 || 40;
+      const buf = new Float32Array(w * h * 4);
+      gl.readPixels(ox || 0, oy || 0, w, h, gl.RGBA, gl.FLOAT, buf);
+      const e = gl.getError();
+      let mn = 1e9, mx = -1e9, sum = 0;
+      for (let i = 0; i < w * h; i++) {
+        const v = buf[i * 4];
+        if (v < mn) mn = v; if (v > mx) mx = v; sum += v;
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      return { err: e, min: +mn.toExponential(2), max: +mx.toExponential(2), mean: +(sum / (w * h)).toExponential(2), glErr: gl.getError() };
+    },
+    cost() {
+      const t0 = performance.now();
+      for (let i = 0; i < 30; i++) { simStep(); simStep(); }
+      gl.finish();
+      return +((performance.now() - t0) / 30).toFixed(2);
+    },
+  };
+
+  resize();
+  sync();
+  clearState();
+  // a few starter drops so the first frame is not a mirror
+  for (let i = 0; i < 7; i++) {
+    addDrop(0.15 + Math.random() * 0.7, 0.15 + Math.random() * 0.7, -P.drop * 0.10, 0.020);
+    advance(0.016);
+  }
+  for (let i = 0; i < 60; i++) advance(0.016);
+  draw();
+  requestAnimationFrame(loop);
+})();
+</script>
+
+<script>
+/* ---- zh/en toggle (inline so the demo stays a single file) ------------------ */
+(() => {
+  const DICT = {
+    zh: { palette: '调色板', drop: '滴的大小', speed: '波速', damp: '阻尼', zoom: '缩放',
+          rain: '下雨', calm: '平静', hint: '拖动搅动水面' },
+    en: { palette: 'palette', drop: 'drop size', speed: 'wave speed', damp: 'damping', zoom: 'zoom',
+          rain: 'RAIN', calm: 'CALM', hint: 'drag to disturb the water' },
+  };
+  const btn = document.getElementById('lang');
+
+  function initialLang() {
+    const q = new URLSearchParams(location.search).get('lang');
+    if (q === 'zh' || q === 'en') return q;
+    try {
+      const saved = localStorage.getItem('webgl-lab.lang');
+      if (saved === 'zh' || saved === 'en') return saved;
+    } catch (e) { /* storage blocked */ }
+    return (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+  }
+
+  let lang = initialLang();
+
+  function apply(l) {
+    lang = l;
+    const d = DICT[l];
+    document.documentElement.lang = l === 'zh' ? 'zh-CN' : 'en';
+    document.querySelectorAll('[data-i18n]').forEach((el) => {
+      const s = d[el.dataset.i18n];
+      if (s == null) return;
+      if (el.dataset.i18nAttr) el.setAttribute(el.dataset.i18nAttr, s);
+      else el.textContent = s;
+    });
+    btn.textContent = l === 'zh' ? 'EN' : '中';
+    btn.title = l === 'zh' ? '切换成英文' : '切换到中文';
+    try { localStorage.setItem('webgl-lab.lang', l); } catch (e) { /* ignore */ }
+  }
+
+  btn.addEventListener('click', () => apply(lang === 'zh' ? 'en' : 'zh'));
+  apply(lang);
+})();
+</script>
+</body>
+</html>

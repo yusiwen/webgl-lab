@@ -247,6 +247,18 @@
     </div>
   </a>
 
+  <a class="card" href="ripple/">
+    <img class="shot" src="ripple/assets/screenshot.jpg" data-i18n="rp.alt" data-i18n-attr="alt"
+         alt="水波截图：池底瓷砖透过涟漪折射">
+    <div class="body">
+      <div class="head"><h2>Ripple</h2><span class="arrow">→</span></div>
+      <p data-i18n="rp.desc">512² 网格上跑二维波动方程，两张浮点纹理对着倒。水面法线取自高度梯度，池底瓷砖被涟漪折射。拖一下搅出水波，也可以让它自己下雨。</p>
+      <div class="tags">
+        <span class="tag">wave equation</span><span class="tag">ping-pong fbo</span><span class="tag">refraction</span>
+      </div>
+    </div>
+  </a>
+
 </main>
 
 <footer class="mono">
@@ -283,6 +295,8 @@
       'gx.desc': '一万颗恒星、一棵四叉树：远处的整团当一个质点算，近处的才逐颗算，O(n²) 于是变成 O(n log n)。按住拖动就是一个额外引力源，看旋臂怎么从引力里长出来。',
       'bd.alt': '鸟群截图：蓝色拖影组成的漩涡状群',
       'bd.desc': '三千只鸟，三条规则：别撞、朝邻居的平均方向飞、往邻居中间靠。没有领头鸟，也没有全局地图。鼠标是只鹰——按下去整群先炸开，再自己重新抱成一团。',
+      'rp.alt': '水波截图：池底瓷砖透过涟漪折射',
+      'rp.desc': '512² 网格上跑二维波动方程，两张浮点纹理对着倒。水面法线取自高度梯度，池底瓷砖被涟漪折射。拖一下搅出水波，也可以让它自己下雨。',
       'footer.license': 'MIT · 代码与说明：',
       'footer.new': '新玩具 = 新目录 + 一个 index.html',
     },
@@ -310,6 +324,8 @@
       'gx.desc': 'Ten thousand stars and a quadtree: a distant clump counts as a single point mass, only nearby stars are summed one by one, so O(n²) becomes O(n log n). Hold and drag to add a gravity source and watch the arms grow out of it.',
       'bd.alt': 'Screenshot of the boids demo: a swirl of blue streaks',
       'bd.desc': 'Three thousand birds, three rules: do not crowd, fly the way the neighbours fly, drift toward them. No leader, no global map. The pointer is a hawk — hold it down and the flock bursts apart, then re-forms on its own.',
+      'rp.alt': 'Screenshot of the ripple demo: pool tiles refracted through waves',
+      'rp.desc': 'A 2D wave equation on a 512² grid, integrated by ping-ponging two float textures. Normals come from the height gradient and the tiled pool floor is refracted through the surface. Drag to stir the water, or let it rain.',
       'footer.license': 'MIT · code and notes: ',
       'footer.new': 'a new toy = a new folder with one index.html',
     },

@@ -235,6 +235,18 @@
     </div>
   </a>
 
+  <a class="card" href="boids/">
+    <img class="shot" src="boids/assets/screenshot.jpg" data-i18n="bd.alt" data-i18n-attr="alt"
+         alt="鸟群截图：蓝色拖影组成的漩涡状群">
+    <div class="body">
+      <div class="head"><h2>Boids</h2><span class="arrow">→</span></div>
+      <p data-i18n="bd.desc">三千只鸟，三条规则：别撞、朝邻居的平均方向飞、往邻居中间靠。没有领头鸟，也没有全局地图。鼠标是只鹰——按下去整群先炸开，再自己重新抱成一团。</p>
+      <div class="tags">
+        <span class="tag">boids</span><span class="tag">spatial hash</span><span class="tag">3d</span>
+      </div>
+    </div>
+  </a>
+
 </main>
 
 <footer class="mono">
@@ -269,6 +281,8 @@
       'cl.desc': '64×44 个质点、三种约束（结构 / 剪切 / 弯曲）：Verlet 积分每一步都在违反约束，再靠松弛把它们揪回来。拽一下布面，丝绸自己会算出该在哪里起皱。',
       'gx.alt': '星系截图：带旋臂与亮核的蓝色星系',
       'gx.desc': '一万颗恒星、一棵四叉树：远处的整团当一个质点算，近处的才逐颗算，O(n²) 于是变成 O(n log n)。按住拖动就是一个额外引力源，看旋臂怎么从引力里长出来。',
+      'bd.alt': '鸟群截图：蓝色拖影组成的漩涡状群',
+      'bd.desc': '三千只鸟，三条规则：别撞、朝邻居的平均方向飞、往邻居中间靠。没有领头鸟，也没有全局地图。鼠标是只鹰——按下去整群先炸开，再自己重新抱成一团。',
       'footer.license': 'MIT · 代码与说明：',
       'footer.new': '新玩具 = 新目录 + 一个 index.html',
     },
@@ -294,6 +308,8 @@
       'cl.desc': '64×44 points and three constraint families (structural, shear, bend). Verlet integration breaks every constraint each step; relaxation pulls them back. Drag the sheet and the silk works out where to crease.',
       'gx.alt': 'Screenshot of the galaxy demo: a blue spiral with a bright core',
       'gx.desc': 'Ten thousand stars and a quadtree: a distant clump counts as a single point mass, only nearby stars are summed one by one, so O(n²) becomes O(n log n). Hold and drag to add a gravity source and watch the arms grow out of it.',
+      'bd.alt': 'Screenshot of the boids demo: a swirl of blue streaks',
+      'bd.desc': 'Three thousand birds, three rules: do not crowd, fly the way the neighbours fly, drift toward them. No leader, no global map. The pointer is a hawk — hold it down and the flock bursts apart, then re-forms on its own.',
       'footer.license': 'MIT · code and notes: ',
       'footer.new': 'a new toy = a new folder with one index.html',
     },

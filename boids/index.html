@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Boids — 三条规则</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23060a12'/%3E%3Cpath d='M5 17l6-4 5 3 5-3 6 4' fill='none' stroke='%2387e6ff' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #05080f;
+    --panel-bg: rgba(12, 20, 32, .62);
+    --panel-line: rgba(150, 215, 255, .16);
+    --text: #dceaf8;
+    --dim: #75899f;
+    --accent: #87e6ff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; }
+  body {
+    font: 12px/1.45 -apple-system, "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+    color: var(--text); -webkit-font-smoothing: antialiased; touch-action: none;
+  }
+  #c { display: block; width: 100vw; height: 100vh; touch-action: none; cursor: crosshair; }
+
+  #back {
+    position: fixed; top: 14px; left: 16px; z-index: 6;
+    font-size: 10px; letter-spacing: .14em; text-transform: uppercase;
+    color: rgba(220, 234, 248, .40); text-decoration: none; transition: color .15s;
+  }
+  #back:hover { color: rgba(220, 234, 248, .92); }
+
+  #lang {
+    position: fixed; top: 12px; left: 62px; z-index: 6;
+    font: inherit; font-size: 9.5px; letter-spacing: .12em; text-transform: uppercase;
+    color: rgba(220, 234, 248, .42); background: transparent; cursor: pointer;
+    border: 1px solid rgba(220, 234, 248, .16); border-radius: 999px; padding: 2px 7px;
+    transition: color .15s, border-color .15s;
+  }
+  #lang:hover { color: rgba(220, 234, 248, .95); border-color: rgba(220, 234, 248, .45); }
+
+  #panel {
+    position: fixed; top: 16px; right: 16px; width: 236px;
+    background: var(--panel-bg); border: 1px solid var(--panel-line); border-radius: 14px;
+    padding: 14px 14px 12px;
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    box-shadow: 0 18px 50px rgba(0, 0, 0, .5);
+    transition: transform .28s cubic-bezier(.4, 0, .2, 1), opacity .28s;
+    user-select: none;
+  }
+  #panel.collapsed { transform: translateX(calc(100% + 24px)); opacity: 0; pointer-events: none; }
+
+  .row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .label { color: var(--dim); letter-spacing: .1em; text-transform: uppercase; font-size: 9px; }
+  .val { color: var(--accent); font-variant-numeric: tabular-nums; font-size: 10px; }
+
+  #palettes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin: 2px 0 12px; }
+  .sw { height: 16px; border-radius: 4px; cursor: pointer; border: 1px solid rgba(255,255,255,.08); opacity: .55; transition: opacity .15s, transform .15s; }
+  .sw:hover { opacity: .85; }
+  .sw.on { opacity: 1; transform: scale(1.05); box-shadow: 0 0 0 1px var(--accent); }
+
+  input[type=range] {
+    -webkit-appearance: none; appearance: none; width: 100%; height: 2px; margin: 4px 0 10px;
+    background: rgba(150, 215, 255, .22); border-radius: 2px; outline: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 11px; height: 11px; border-radius: 50%;
+    background: var(--accent); box-shadow: 0 0 8px rgba(135, 230, 255, .7); cursor: pointer;
+  }
+  input[type=range]::-moz-range-thumb {
+    width: 11px; height: 11px; border: 0; border-radius: 50%; background: var(--accent);
+  }
+
+  #buttons { display: flex; gap: 5px; margin-top: 4px; }
+  .btn {
+    flex: 1; padding: 6px 0; text-align: center; cursor: pointer; font-size: 10px;
+    letter-spacing: .1em; color: var(--text); border: 1px solid var(--panel-line); border-radius: 7px;
+    transition: background .15s, border-color .15s;
+  }
+  .btn:hover { background: rgba(135, 230, 255, .12); border-color: rgba(135, 230, 255, .4); }
+  .btn.on { color: #04080e; background: var(--accent); border-color: var(--accent); font-weight: 600; }
+
+  #toggle {
+    position: fixed; top: 16px; right: 16px; width: 30px; height: 30px; z-index: 5;
+    display: grid; place-items: center; cursor: pointer; color: var(--dim);
+    border: 1px solid transparent; border-radius: 8px;
+    transition: transform .28s cubic-bezier(.4,0,.2,1), color .15s;
+  }
+  #toggle:hover { color: var(--text); border-color: var(--panel-line); }
+  #panel:not(.collapsed) ~ #toggle { transform: translateX(-246px); }
+
+  #hud {
+    position: fixed; left: 16px; bottom: 14px; pointer-events: none;
+    color: var(--dim); letter-spacing: .06em; text-transform: uppercase; font-size: 10px;
+  }
+  #hud b { color: var(--text); font-weight: 500; }
+
+  #err {
+    position: fixed; inset: 0; display: none; place-content: center; padding: 40px;
+    background: rgba(5, 8, 15, .94); color: #ff9a9a; white-space: pre-wrap; z-index: 20;
+    font-size: 12px; line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+<a id="back" href="../">← lab</a>
+<button id="lang" type="button">EN</button>
+<canvas id="c"></canvas>
+
+<div id="panel">
+  <div class="row"><span class="label" data-i18n="palette">palette</span><span class="val" id="pname">NIGHT</span></div>
+  <div id="palettes"></div>
+
+  <div class="row"><span class="label" data-i18n="sep">separation</span><span class="val" id="vsep"></span></div>
+  <input type="range" id="sep" min="0" max="3" step="0.05" value="1.60">
+
+  <div class="row"><span class="label" data-i18n="ali">alignment</span><span class="val" id="vali"></span></div>
+  <input type="range" id="ali" min="0" max="3" step="0.05" value="1.60">
+
+  <div class="row"><span class="label" data-i18n="coh">cohesion</span><span class="val" id="vcoh"></span></div>
+  <input type="range" id="coh" min="0" max="3" step="0.05" value="1.40">
+
+  <div class="row"><span class="label" data-i18n="sight">sight</span><span class="val" id="vsg"></span></div>
+  <input type="range" id="sight" min="0.25" max="0.9" step="0.01" value="0.62">
+
+  <div class="row"><span class="label" data-i18n="hawk">hawk</span><span class="val" id="vhk"></span></div>
+  <input type="range" id="hawk" min="0" max="3" step="0.05" value="1.20">
+
+  <div id="buttons">
+    <div class="btn on" id="spin" data-i18n="spin">SPIN</div>
+    <div class="btn" id="reset" data-i18n="reset">SCATTER</div>
+  </div>
+</div>
+
+<div id="toggle">☰</div>
+<div id="hud"><b>BOIDS</b> · <span id="info">–</span> · <span id="fps">–</span> fps · <span data-i18n="hint">the pointer is a hawk</span></div>
+<div id="err"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const cvs = document.getElementById('c');
+  const errBox = document.getElementById('err');
+  const fail = (msg) => { errBox.style.display = 'grid'; errBox.textContent = msg; throw new Error(msg); };
+
+  const gl = cvs.getContext('webgl2', { alpha: false, depth: false, stencil: false, antialias: true,
+                                       powerPreference: 'high-performance', preserveDrawingBuffer: true });
+  if (!gl) fail('这个浏览器没有 WebGL2。');
+
+  // ---- flock state -------------------------------------------------------------
+  const MAXN = 6000;
+  const px = new Float32Array(MAXN), py = new Float32Array(MAXN), pz = new Float32Array(MAXN);
+  const vx = new Float32Array(MAXN), vy = new Float32Array(MAXN), vz = new Float32Array(MAXN);
+  const ox = new Float32Array(MAXN), oy = new Float32Array(MAXN), oz = new Float32Array(MAXN);
+  let N = 3000;
+
+  const P = {
+    n: 3000,
+    sep: 1.60, ali: 1.60, coh: 1.40,     // the three weights
+    sight: 0.62,                          // perception radius
+    hawk: 1.20,                           // how hard the pointer scares them
+    spin: true, palette: 0,
+  };
+
+  const PALETTES = [
+    { name: 'NIGHT', c: [[0.10, 0.35, 0.70], [0.35, 0.72, 0.98], [0.72, 0.92, 1.00], [1.00, 0.98, 0.92]] },
+    { name: 'DUSK',  c: [[0.45, 0.14, 0.42], [0.85, 0.35, 0.42], [1.00, 0.68, 0.42], [1.00, 0.95, 0.80]] },
+    { name: 'MOSS',  c: [[0.10, 0.32, 0.18], [0.35, 0.72, 0.35], [0.72, 0.95, 0.55], [0.95, 1.00, 0.85]] },
+    { name: 'MONO',  c: [[0.18, 0.18, 0.20], [0.52, 0.54, 0.58], [0.86, 0.88, 0.92], [1.00, 1.00, 1.00]] },
+  ];
+
+  const HALF = 2.0;          // world half-size
+  const DT = 1 / 60;
+  const VMAX = 1.35;         // units per second
+
+  function seed() {
+    N = P.n;
+    for (let i = 0; i < N; i++) {
+      px[i] = (Math.random() * 2 - 1) * HALF * 0.55;
+      py[i] = (Math.random() * 2 - 1) * HALF * 0.55;
+      pz[i] = (Math.random() * 2 - 1) * HALF * 0.55;
+      const a = Math.random() * 6.283, b = Math.random() * 3.14;
+      vx[i] = Math.cos(a) * Math.sin(b) * 0.6;
+      vy[i] = Math.cos(b) * 0.6;
+      vz[i] = Math.sin(a) * Math.sin(b) * 0.6;
+      ox[i] = px[i]; oy[i] = py[i]; oz[i] = pz[i];
+    }
+  }
+
+  // ---- spatial hash: one cell per sight radius, rebuilt every frame --------------
+  // cell -> linked list of boid indices, kept in typed arrays (no buckets of objects)
+  const GRID = 40;                                  // cell size = sight radius, so 3³ covers it
+  let CELL = 0.45;
+  const cellStart = new Int32Array(GRID * GRID * GRID + 1);
+  const cellNext = new Int32Array(MAXN);
+  const cellOf = new Int32Array(MAXN);
+
+  function cellIndex(x, y, z) {
+    const gx = Math.min(GRID - 1, Math.max(0, Math.floor((x + 3.0) / CELL)));
+    const gy = Math.min(GRID - 1, Math.max(0, Math.floor((y + 3.0) / CELL)));
+    const gz = Math.min(GRID - 1, Math.max(0, Math.floor((z + 3.0) / CELL)));
+    return gx + GRID * (gy + GRID * gz);
+  }
+
+  function buildGrid() {
+    cellStart.fill(-1);
+    for (let i = 0; i < N; i++) {
+      const c = cellIndex(px[i], py[i], pz[i]);
+      cellOf[i] = c;
+      cellNext[i] = cellStart[c];
+      cellStart[c] = i;
+    }
+  }
+
+  // ---- the three rules ---------------------------------------------------------
+  const ax = new Float32Array(MAXN), ay = new Float32Array(MAXN), az = new Float32Array(MAXN);
+
+  function step() {
+    CELL = Math.max(0.15, P.sight);      // one cell per perception radius
+    buildGrid();
+    const sight2 = P.sight * P.sight;
+    const sepR = P.sight * 0.38, sepR2 = sepR * sepR;
+
+    for (let i = 0; i < N; i++) {
+      let count = 0;
+      let alx = 0, aly = 0, alz = 0;          // average velocity of the neighbours
+      let cox = 0, coy = 0, coz = 0;          // average position
+      let sx = 0, sy = 0, sz = 0;             // separation vector
+      let seps = 0;
+
+      const cx = cellIndex(px[i], py[i], pz[i]);
+      const gx0 = cx % GRID, gy0 = Math.floor(cx / GRID) % GRID, gz0 = Math.floor(cx / (GRID * GRID));
+
+      for (let dz = -1; dz <= 1; dz++) {
+        const gz = gz0 + dz;
+        if (gz < 0 || gz >= GRID) continue;
+        for (let dy = -1; dy <= 1; dy++) {
+          const gy = gy0 + dy;
+          if (gy < 0 || gy >= GRID) continue;
+          for (let dx = -1; dx <= 1; dx++) {
+            const gx = gx0 + dx;
+            if (gx < 0 || gx >= GRID) continue;
+            let j = cellStart[gx + GRID * (gy + GRID * gz)];
+            while (j >= 0) {
+              if (j !== i) {
+                const ddx = px[j] - px[i], ddy = py[j] - py[i], ddz = pz[j] - pz[i];
+                const d2 = ddx * ddx + ddy * ddy + ddz * ddz;
+                if (d2 < sight2) {
+                  count++;
+                  alx += vx[j]; aly += vy[j]; alz += vz[j];
+                  cox += px[j]; coy += py[j]; coz += pz[j];
+                  if (d2 < sepR2 && d2 > 1e-9) {
+                    // unit vector, not 1/d²: with raw inverse-square the
+                    // separation term reaches ~400 and the flock explodes
+                    const inv = 1 / Math.sqrt(d2);
+                    sx -= ddx * inv; sy -= ddy * inv; sz -= ddz * inv;
+                    seps++;
+                  }
+                }
+              }
+              j = cellNext[j];
+            }
+          }
+        }
+      }
+
+      let fx = 0, fy = 0, fz = 0;
+      if (count > 0) {
+        cox /= count; coy /= count; coz /= count;
+        fx += (cox - px[i]) * P.coh;
+        fy += (coy - py[i]) * P.coh;
+        fz += (coz - pz[i]) * P.coh;
+
+        // Align to the average *direction*, not the average velocity vector: when
+        // neighbour headings cancel, the mean vector collapses to zero, the only
+        // remaining effect is a brake — and the minimum-speed clamp then rescales
+        // every bird back along its own heading, freezing the flock as a gas.
+        const mx = alx / count, my = aly / count, mz = alz / count;
+        const mlen = Math.sqrt(mx * mx + my * my + mz * mz);
+        if (mlen > 1e-4) {
+          const cruise = VMAX * 0.62;
+          fx += (mx / mlen * cruise - vx[i]) * P.ali;
+          fy += (my / mlen * cruise - vy[i]) * P.ali;
+          fz += (mz / mlen * cruise - vz[i]) * P.ali;
+        }
+      }
+      if (seps > 0) {
+        fx += (sx / seps) * P.sep * 0.9;
+        fy += (sy / seps) * P.sep * 0.9;
+        fz += (sz / seps) * P.sep * 0.9;
+      }
+
+      // stay in the box: a soft turn-back near the walls
+      const lim = HALF * 0.75;
+      if (px[i] > lim) fx -= (px[i] - lim) * 1.2;
+      if (px[i] < -lim) fx -= (px[i] + lim) * 1.2;
+      if (py[i] > lim) fy -= (py[i] - lim) * 1.2;
+      if (py[i] < -lim) fy -= (py[i] + lim) * 1.2;
+      if (pz[i] > lim) fz -= (pz[i] - lim) * 1.2;
+      if (pz[i] < -lim) fz -= (pz[i] + lim) * 1.2;
+
+      // the pointer is a hawk
+      if (hawk.amt > 0.001) {
+        const ddx = px[i] - hawk.x, ddy = py[i] - hawk.y, ddz = pz[i] - hawk.z;
+        const d2 = ddx * ddx + ddy * ddy + ddz * ddz;
+        const R = 0.85;
+        if (d2 < R * R && d2 > 1e-6) {
+          const inv = 1 / Math.sqrt(d2);
+          const w = (1 - Math.sqrt(d2) / R) * P.hawk * hawk.amt * 9;
+          fx += ddx * inv * w; fy += ddy * inv * w; fz += ddz * inv * w;
+        }
+      }
+
+      ax[i] = fx; ay[i] = fy; az[i] = fz;
+    }
+
+    for (let i = 0; i < N; i++) {
+      // not the literal previous position: an exponential tail (~10 frames) so the
+      // trail is a visible streak instead of a sub-pixel line
+      ox[i] += (px[i] - ox[i]) * 0.10;
+      oy[i] += (py[i] - oy[i]) * 0.10;
+      oz[i] += (pz[i] - oz[i]) * 0.10;
+
+      vx[i] += ax[i] * DT;
+      vy[i] += ay[i] * DT;
+      vz[i] += az[i] * DT;
+
+      const sp = Math.hypot(vx[i], vy[i], vz[i]);
+      const k = sp > VMAX ? VMAX / sp : (sp < 0.35 && sp > 1e-6 ? 0.35 / sp : 1);
+      vx[i] *= k; vy[i] *= k; vz[i] *= k;
+
+      px[i] += vx[i] * DT;
+      py[i] += vy[i] * DT;
+      pz[i] += vz[i] * DT;
+
+      if (px[i] > HALF * 1.35) { px[i] = -HALF * 1.35; ox[i] = px[i]; }
+      if (px[i] < -HALF * 1.35) { px[i] = HALF * 1.35; ox[i] = px[i]; }
+      if (py[i] > HALF * 1.35) { py[i] = -HALF * 1.35; oy[i] = py[i]; }
+      if (py[i] < -HALF * 1.35) { py[i] = HALF * 1.35; oy[i] = py[i]; }
+      if (pz[i] > HALF * 1.35) { pz[i] = -HALF * 1.35; oz[i] = pz[i]; }
+      if (pz[i] < -HALF * 1.35) { pz[i] = HALF * 1.35; oz[i] = pz[i]; }
+    }
+  }
+
+  // ---- rendering: a line segment per boid (previous -> current) ----------------
+  const VERT = `#version 300 es
+  precision highp float;
+  in vec3 aPos;
+  in float aSpeed;
+  uniform vec3 uEye;
+  uniform float uTan, uAspect, uPointSize;
+  out float vAlpha;
+  out float vSpeed;
+
+  void main() {
+    vec3 fw = normalize(-uEye);
+    vec3 rt = normalize(cross(vec3(0.0, 1.0, 0.0), fw));
+    vec3 up = cross(fw, rt);
+    vec3 rel = aPos - uEye;
+    float zc = dot(rel, fw);
+    float xc = dot(rel, rt);
+    float yc = dot(rel, up);
+    float w = max(zc, 0.05);
+    gl_Position = vec4(xc / (w * uTan * uAspect), yc / (w * uTan), 0.0, 1.0);
+    // near boids are brighter; far ones fade into the dark instead of aliasing
+    vAlpha = clamp(1.35 - w * 0.11, 0.05, 1.0);
+    vSpeed = aSpeed;
+    gl_PointSize = uPointSize;
+  }`;
+
+  const FRAG = `#version 300 es
+  precision highp float;
+  in float vAlpha;
+  in float vSpeed;
+  uniform float uMode;              // 0 = trail line, 1 = head point
+  uniform vec3 uC0, uC1, uC2, uC3;
+  out vec4 o;
+
+  vec3 ramp(float t) {
+    t = clamp(t, 0.0, 1.0);
+    vec3 c = mix(uC0, uC1, smoothstep(0.0, 0.45, t));
+    c = mix(c, uC2, smoothstep(0.42, 0.82, t));
+    c = mix(c, uC3, smoothstep(0.80, 1.0, t));
+    return c;
+  }
+
+  void main() {
+    vec3 col = ramp(vSpeed);
+    float a = vAlpha * (uMode > 0.5 ? 1.15 : 0.75);
+    o = vec4(col * a, 1.0);
+  }`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) fail('shader: ' + gl.getShaderInfoLog(s));
+    return s;
+  }
+  const prog = (() => {
+    const p = gl.createProgram();
+    gl.attachShader(p, compile(gl.VERTEX_SHADER, VERT));
+    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, FRAG));
+    gl.bindAttribLocation(p, 0, 'aPos');
+    gl.bindAttribLocation(p, 1, 'aSpeed');
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) fail('link: ' + gl.getProgramInfoLog(p));
+    const u = {};
+    const count = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < count; i++) {
+      const info = gl.getActiveUniform(p, i);
+      u[info.name] = gl.getUniformLocation(p, info.name);
+    }
+    return { p, u };
+  })();
+
+  // interleaved: 2 vertices per boid for the trail, then N vertices for the heads
+  const VSTRIDE = 4;                    // x, y, z, speed
+  const buf = new Float32Array(MAXN * 2 * VSTRIDE + MAXN * VSTRIDE);
+  const vbo = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, buf.byteLength, gl.DYNAMIC_DRAW);
+
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, VSTRIDE * 4, 0);
+  gl.enableVertexAttribArray(1);
+  gl.vertexAttribPointer(1, 1, gl.FLOAT, false, VSTRIDE * 4, 12);
+
+  // ---- camera ------------------------------------------------------------------
+  const cam = { yaw: 0.6, pitch: 0.22, dist: 6.2 };
+
+  let W = 1, H = 1;
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+    W = Math.floor(innerWidth * dpr);
+    H = Math.floor(innerHeight * dpr);
+    if (cvs.width !== W || cvs.height !== H) { cvs.width = W; cvs.height = H; }
+  }
+  addEventListener('resize', resize, { passive: true });
+
+  function upload() {
+    let k = 0;
+    for (let i = 0; i < N; i++) {
+      const sp = Math.min(1, Math.hypot(vx[i], vy[i], vz[i]) / VMAX);
+      buf[k++] = ox[i]; buf[k++] = oy[i]; buf[k++] = oz[i]; buf[k++] = sp;
+      buf[k++] = px[i]; buf[k++] = py[i]; buf[k++] = pz[i]; buf[k++] = sp;
+    }
+    for (let i = 0; i < N; i++) {
+      const sp = Math.min(1, Math.hypot(vx[i], vy[i], vz[i]) / VMAX);
+      buf[k++] = px[i]; buf[k++] = py[i]; buf[k++] = pz[i]; buf[k++] = sp;
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, buf.subarray(0, k));
+  }
+
+  function draw() {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, W, H);
+    gl.clearColor(0.02, 0.031, 0.059, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+
+    const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+    const eye = [Math.sin(cam.yaw) * cp * cam.dist, sp * cam.dist, Math.cos(cam.yaw) * cp * cam.dist];
+
+    gl.useProgram(prog.p);
+    gl.uniform3f(prog.u.uEye, eye[0], eye[1], eye[2]);
+    gl.uniform1f(prog.u.uTan, Math.tan(0.5 * 0.95));
+    gl.uniform1f(prog.u.uAspect, W / H);
+    const pal = PALETTES[P.palette];
+    for (let i = 0; i < 4; i++) gl.uniform3fv(prog.u['uC' + i], pal.c[i]);
+
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);      // additive: overlapping birds glow
+
+    gl.bindVertexArray(vao);
+    gl.uniform1f(prog.u.uMode, 0);
+    gl.uniform1f(prog.u.uPointSize, 1.0);
+    gl.drawArrays(gl.LINES, 0, N * 2);
+    gl.uniform1f(prog.u.uMode, 1);
+    gl.uniform1f(prog.u.uPointSize, 2.6);
+    gl.drawArrays(gl.POINTS, N * 2, N);
+    gl.disable(gl.BLEND);
+  }
+
+  // ---- input: the pointer is a hawk in the camera plane ------------------------
+  const hawk = { x: 0, y: 0, z: 0, amt: 0 };
+  let dragging = false, orbiting = false, lastX = 0, lastY = 0;
+
+  function pointerToWorld(e) {
+    const r = cvs.getBoundingClientRect();
+    const nx = ((e.clientX - r.left) / r.width) * 2 - 1;
+    const ny = 1 - ((e.clientY - r.top) / r.height) * 2;
+    const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+    const eye = [Math.sin(cam.yaw) * cp * cam.dist, sp * cam.dist, Math.cos(cam.yaw) * cp * cam.dist];
+    const fw = [-eye[0], -eye[1], -eye[2]];
+    const fl = Math.hypot(fw[0], fw[1], fw[2]) || 1;
+    fw[0] /= fl; fw[1] /= fl; fw[2] /= fl;
+    // rt = cross(up=(0,1,0), fw)
+    const rt = [fw[2], 0, -fw[0]];
+    const rl = Math.hypot(rt[0], rt[1], rt[2]) || 1;
+    rt[0] /= rl; rt[1] /= rl; rt[2] /= rl;
+    const up = [fw[1] * rt[2] - fw[2] * rt[1], fw[2] * rt[0] - fw[0] * rt[2], fw[0] * rt[1] - fw[1] * rt[0]];
+    const aspect = r.width / r.height;
+    const tan = Math.tan(0.5 * 0.95);
+    const d = fl;                       // put the hawk at the origin plane
+    return [
+      eye[0] + fw[0] * d + rt[0] * nx * tan * aspect * d + up[0] * ny * tan * d,
+      eye[1] + fw[1] * d + rt[1] * nx * tan * aspect * d + up[1] * ny * tan * d,
+      eye[2] + fw[2] * d + rt[2] * nx * tan * aspect * d + up[2] * ny * tan * d,
+    ];
+  }
+
+  cvs.addEventListener('pointerdown', (e) => {
+    try { cvs.setPointerCapture(e.pointerId); } catch (err) { /* synthetic pointer */ }
+    if (e.shiftKey) {
+      orbiting = true; lastX = e.clientX; lastY = e.clientY;
+    } else {
+      dragging = true;
+      const w = pointerToWorld(e);
+      hawk.x = w[0]; hawk.y = w[1]; hawk.z = w[2]; hawk.amt = 1;
+    }
+  });
+  cvs.addEventListener('pointermove', (e) => {
+    if (dragging) {
+      const w = pointerToWorld(e);
+      hawk.x = w[0]; hawk.y = w[1]; hawk.z = w[2]; hawk.amt = 1;
+    } else if (orbiting) {
+      cam.yaw += (e.clientX - lastX) * 0.008;
+      cam.pitch = Math.max(-1.2, Math.min(1.2, cam.pitch + (e.clientY - lastY) * 0.006));
+      lastX = e.clientX; lastY = e.clientY;
+      P.spin = false; el('spin').classList.remove('on');
+    }
+  });
+  const stop = () => { dragging = false; orbiting = false; };
+  cvs.addEventListener('pointerup', stop);
+  cvs.addEventListener('pointercancel', stop);
+  cvs.addEventListener('pointerleave', stop);
+
+  cvs.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    cam.dist = Math.min(14, Math.max(2.2, cam.dist * Math.exp(e.deltaY * 0.0012)));
+  }, { passive: false });
+
+  // ---- UI ---------------------------------------------------------------------
+  const el = (id) => document.getElementById(id);
+
+  const palWrap = el('palettes');
+  PALETTES.forEach((p, i) => {
+    const d = document.createElement('div');
+    d.className = 'sw' + (i === 0 ? ' on' : '');
+    d.style.background = `linear-gradient(90deg, ${p.c.map((c) => `rgb(${c.map((v) => Math.round(v * 255)).join(',')})`).join(',')})`;
+    d.onclick = () => {
+      P.palette = i;
+      [...palWrap.children].forEach((c, j) => c.classList.toggle('on', j === i));
+      el('pname').textContent = p.name;
+    };
+    palWrap.appendChild(d);
+  });
+
+  function sync() {
+    el('vsep').textContent = P.sep.toFixed(2);
+    el('vali').textContent = P.ali.toFixed(2);
+    el('vcoh').textContent = P.coh.toFixed(2);
+    el('vsg').textContent = P.sight.toFixed(2);
+    el('vhk').textContent = P.hawk.toFixed(2);
+  }
+
+  el('sep').oninput = (e) => { P.sep = +e.target.value; sync(); };
+  el('ali').oninput = (e) => { P.ali = +e.target.value; sync(); };
+  el('coh').oninput = (e) => { P.coh = +e.target.value; sync(); };
+  el('sight').oninput = (e) => { P.sight = +e.target.value; sync(); };
+  el('hawk').oninput = (e) => { P.hawk = +e.target.value; sync(); };
+  el('spin').onclick = () => { P.spin = !P.spin; el('spin').classList.toggle('on', P.spin); };
+  el('reset').onclick = () => seed();
+
+  const panel = el('panel');
+  el('toggle').onclick = () => panel.classList.toggle('collapsed');
+
+  // ---- loop -------------------------------------------------------------------
+  let frames = 0, fpsT = performance.now();
+
+  function advance() {
+    step();
+    if (!dragging) hawk.amt *= 0.90;
+    upload();
+  }
+
+  function loop() {
+    resize();
+    if (P.spin) cam.yaw += 0.0018;
+    advance();
+    draw();
+    frames++;
+    const now = performance.now();
+    if (now - fpsT > 500) {
+      el('fps').textContent = Math.round(frames * 1000 / (now - fpsT));
+      frames = 0; fpsT = now;
+    }
+    requestAnimationFrame(loop);
+  }
+
+  el('info').textContent = (N / 1000).toFixed(1) + 'k';
+
+  window.__bd = {
+    P, cam, advance, draw, seed,
+    set(p) { Object.assign(P, p); sync(); },
+    warm(n) { for (let i = 0; i < n; i++) advance(); draw(); },
+    // polarisation = |mean velocity direction|: 1 is a single flock, ~0 is a gas
+    stats() {
+      let mvx = 0, mvy = 0, mvz = 0, sp = 0;
+      for (let i = 0; i < N; i++) {
+        const s = Math.hypot(vx[i], vy[i], vz[i]) || 1e-6;
+        mvx += vx[i] / s; mvy += vy[i] / s; mvz += vz[i] / s;
+        sp += s;
+      }
+      el('info').textContent = (N / 1000).toFixed(1) + 'k';
+      return {
+        N,
+        polarisation: +(Math.hypot(mvx, mvy, mvz) / N).toFixed(3),
+        meanSpeed: +(sp / N).toFixed(3),
+      };
+    },
+    // spread of the flock in world units
+    extent() {
+      let mnx = 1e9, mxx = -1e9, mny = 1e9, mxy = -1e9, mnz = 1e9, mxz = -1e9;
+      for (let i = 0; i < N; i++) {
+        if (px[i] < mnx) mnx = px[i]; if (px[i] > mxx) mxx = px[i];
+        if (py[i] < mny) mny = py[i]; if (py[i] > mxy) mxy = py[i];
+        if (pz[i] < mnz) mnz = pz[i]; if (pz[i] > mxz) mxz = pz[i];
+      }
+      return { x: +(mxx - mnx).toFixed(2), y: +(mxy - mny).toFixed(2), z: +(mxz - mnz).toFixed(2) };
+    },
+    cost() {
+      const t0 = performance.now();
+      for (let i = 0; i < 60; i++) step();
+      return +((performance.now() - t0) / 60).toFixed(2);
+    },
+    // brute-force neighbour probe, independent of the grid: if this says the mean
+    // is ~0 the flock has no neighbours and no rule can act
+    probe() {
+      let total = 0, n = 0, maxc = 0;
+      const s2 = P.sight * P.sight;
+      for (let i = 0; i < Math.min(N, 200); i++) {
+        let c = 0;
+        for (let j = 0; j < N; j++) {
+          if (j === i) continue;
+          const dx = px[j] - px[i], dy = py[j] - py[i], dz = pz[j] - pz[i];
+          if (dx * dx + dy * dy + dz * dz < s2) c++;
+        }
+        total += c; n++; if (c > maxc) maxc = c;
+      }
+      return { meanNeighbours: +(total / n).toFixed(1), max: maxc, sight: P.sight, N };
+    },
+    // same count, but through the grid path the simulation actually uses
+    probeGrid() {
+      CELL = Math.max(0.15, P.sight);
+      buildGrid();
+      const s2 = P.sight * P.sight;
+      let total = 0, maxc = 0;
+      const n = Math.min(N, 200);
+      for (let i = 0; i < n; i++) {
+        let count = 0;
+        const cx = cellIndex(px[i], py[i], pz[i]);
+        const gx0 = cx % GRID, gy0 = Math.floor(cx / GRID) % GRID, gz0 = Math.floor(cx / (GRID * GRID));
+        for (let dz = -1; dz <= 1; dz++) {
+          const gz = gz0 + dz; if (gz < 0 || gz >= GRID) continue;
+          for (let dy = -1; dy <= 1; dy++) {
+            const gy = gy0 + dy; if (gy < 0 || gy >= GRID) continue;
+            for (let dx = -1; dx <= 1; dx++) {
+              const gx = gx0 + dx; if (gx < 0 || gx >= GRID) continue;
+              let j = cellStart[gx + GRID * (gy + GRID * gz)];
+              while (j >= 0) {
+                if (j !== i) {
+                  const ddx = px[j] - px[i], ddy = py[j] - py[i], ddz = pz[j] - pz[i];
+                  if (ddx * ddx + ddy * ddy + ddz * ddz < s2) count++;
+                }
+                j = cellNext[j];
+              }
+            }
+          }
+        }
+        total += count; if (count > maxc) maxc = count;
+      }
+      return { mean: +(total / n).toFixed(1), max: maxc, cell: +CELL.toFixed(2), grid: GRID };
+    },
+    hawkAt(x, y, z, amt) { hawk.x = x; hawk.y = y; hawk.z = z; hawk.amt = amt === undefined ? 1 : amt; dragging = true; },
+    hawkOff() { dragging = false; },
+  };
+
+  resize();
+  sync();
+  seed();
+  for (let i = 0; i < 240; i++) advance();   // let the flock form before the first paint
+  draw();
+  requestAnimationFrame(loop);
+})();
+</script>
+
+<script>
+/* ---- zh/en toggle (inline so the demo stays a single file) ------------------ */
+(() => {
+  const DICT = {
+    zh: { palette: '调色板', sep: '分离', ali: '对齐', coh: '聚集', sight: '视野',
+          hawk: '鹰的力度', spin: '自转', reset: '打散', hint: '指针就是鹰' },
+    en: { palette: 'palette', sep: 'separation', ali: 'alignment', coh: 'cohesion', sight: 'sight',
+          hawk: 'hawk force', spin: 'SPIN', reset: 'SCATTER', hint: 'the pointer is a hawk' },
+  };
+  const btn = document.getElementById('lang');
+
+  function initialLang() {
+    const q = new URLSearchParams(location.search).get('lang');
+    if (q === 'zh' || q === 'en') return q;
+    try {
+      const saved = localStorage.getItem('webgl-lab.lang');
+      if (saved === 'zh' || saved === 'en') return saved;
+    } catch (e) { /* storage blocked */ }
+    return (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+  }
+
+  let lang = initialLang();
+
+  function apply(l) {
+    lang = l;
+    const d = DICT[l];
+    document.documentElement.lang = l === 'zh' ? 'zh-CN' : 'en';
+    document.querySelectorAll('[data-i18n]').forEach((el) => {
+      const s = d[el.dataset.i18n];
+      if (s == null) return;
+      if (el.dataset.i18nAttr) el.setAttribute(el.dataset.i18nAttr, s);
+      else el.textContent = s;
+    });
+    btn.textContent = l === 'zh' ? 'EN' : '中';
+    btn.title = l === 'zh' ? '切换成英文' : '切换到中文';
+    try { localStorage.setItem('webgl-lab.lang', l); } catch (e) { /* ignore */ }
+  }
+
+  btn.addEventListener('click', () => apply(lang === 'zh' ? 'en' : 'zh'));
+  apply(lang);
+})();
+</script>
+</body>
+</html>

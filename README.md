@@ -24,6 +24,7 @@ a single file.
 | **Lorenz** | chaotic attractor — 37k particles, one ODE | <https://yusiwen.cn/webgl-lab/lorenz/> |
 | **Cloth** | Verlet + constraint relaxation, drag it around | <https://yusiwen.cn/webgl-lab/cloth/> |
 | **Galaxy** | Barnes-Hut N-body — 10k stars, O(n log n) | <https://yusiwen.cn/webgl-lab/galaxy/> |
+| **Boids** | 3D flocking — separation, alignment, cohesion | <https://yusiwen.cn/webgl-lab/boids/> |
 
 ---
 
@@ -439,4 +440,38 @@ per frame.
 - The pointer is just an extra point mass (0.02 of the total) added inside `computeForces` — no
   special case elsewhere in the loop.
 
-## LicenseMIT — see [LICENSE](LICENSE).
+## Boids (3D flocking)
+
+[![Boids](boids/assets/screenshot.jpg)](boids/index.html)
+
+Live: **<https://yusiwen.cn/webgl-lab/boids/>**
+
+![demo](boids/assets/demo.gif)
+
+3 000 birds in a box, three local rules, one spatial hash rebuilt every frame (linked lists in
+two `Int32Array`s, one cell per perception radius, 3×3×3 scan). Each bird sums its neighbours'
+velocities and positions and turns the result into an acceleration; the only non-local terms are
+a soft shove back from the walls and the pointer.
+
+- **Align to the average *direction*, not the average velocity vector.** This one cost an hour:
+  summing neighbour velocities and steering at the mean looks right, but when headings cancel the
+  mean vector collapses to zero, so the only effect left is a brake — and the minimum-speed clamp
+  then rescales every bird back along the heading it already had. The flock freezes as a gas at
+  polarisation ≈ 0.08 no matter how the weights are tuned. Normalising the mean direction first
+  (desired velocity = mean direction × cruise speed) took the *same* code from 0.08 to 0.51–0.77.
+- **Measure the flock, do not squint at it.** `polarisation = |Σ v̂| / N` (1 = one flock, ~0 = gas)
+  plus the bounding extent turned "it feels wrong" into a number to sweep; a brute-force
+  neighbour probe proved the spatial hash was fine and the force assembly was not.
+- **The hash cell size must equal the perception radius**, or the 3×3×3 scan misses neighbours the
+  rules are supposed to see. Let it follow the slider instead of hard-coding 0.45.
+- **`gl_PointSize` is not set for you.** The birds were single invisible pixels until the vertex
+  shader set it — and a literal previous→current segment is 0.012 units long, i.e. sub-pixel, so
+  the trail is an exponential tail over ~10 frames rather than the last position.
+- Separation has to be a unit vector per neighbour, never `1/d²`: at close range the raw
+  inverse-square reaches hundreds and the flock detonates.
+- ~2 ms/frame for 3 000 birds in plain JS; the GPU draws 6 000 line vertices plus 3 000 points
+  additively.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

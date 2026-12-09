@@ -1,34 +1,37 @@
-# Graphics toys
+# webgl lab
 
 Single-file GPU demos, no build step, no dependencies. Each one is a folder with an
-`index.html` you can open offline; they share nothing but this repository.
+`index.html` you can open offline; they share nothing but this repository. The root
+`index.html` is just a card list.
+
+<https://yusiwen.cn/webgl-lab/>
 
 | demo | what it is | live |
 |---|---|---|
-| **Fluid** | WebGL2 stable fluids you can stir with the mouse | <https://yusiwen.cn/fluid-webgl/> |
-| **Lenia** | continuous cellular life — colonies that grow and colonise the dish | <https://yusiwen.cn/fluid-webgl/lenia/> |
+| **Fluid** | WebGL2 stable fluids you can stir with the mouse | <https://yusiwen.cn/webgl-lab/fluid/> |
+| **Lenia** | continuous cellular life — colonies that grow and colonise the dish | <https://yusiwen.cn/webgl-lab/lenia/> |
 
 ---
 
 ## Fluid — WebGL2 stable fluids
 
-[![Fluid — WebGL2 stable fluids](assets/screenshot.jpg)](index.html)
+[![Fluid — WebGL2 stable fluids](fluid/assets/screenshot.jpg)](fluid/index.html)
 
-Live demo: **<https://yusiwen.cn/fluid-webgl/>**
+Live demo: **<https://yusiwen.cn/webgl-lab/fluid/>**
 
 A single-file fluid simulation you can stir with the mouse. Everything runs on the GPU:
 semi-Lagrangian advection, vorticity confinement, a 20-iteration Jacobi pressure solve,
 dye advected at 1024², and a thresholded 5-level bloom. No build step, no dependencies,
 no network access — `index.html` is the whole thing.
 
-![demo](assets/demo.gif)
+![demo](fluid/assets/demo.gif)
 
 ## Run
 
 ```sh
-open index.html            # macOS
-xdg-open index.html        # Linux
-# or serve it, if your browser dislikes file:// + WebGL:
+open fluid/index.html      # macOS
+xdg-open fluid/index.html  # Linux
+# or serve the whole lab, if your browser dislikes file:// + WebGL:
 python3 -m http.server 8000
 ```
 
@@ -124,7 +127,7 @@ that curls and smoke that fades.
 
 [![Lenia](lenia/assets/screenshot.jpg)](lenia/index.html)
 
-Live: **<https://yusiwen.cn/fluid-webgl/lenia/>**
+Live: **<https://yusiwen.cn/webgl-lab/lenia/>**
 
 Bert Chan's *Lenia* (2019): Conway's Game of Life with a continuous state, a ring-shaped
 convolution kernel and a smooth growth function, iterated on a torus.

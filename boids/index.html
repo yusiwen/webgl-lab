@@ -430,7 +430,8 @@
   gl.vertexAttribPointer(1, 1, gl.FLOAT, false, VSTRIDE * 4, 12);
 
   // ---- camera ------------------------------------------------------------------
-  const cam = { yaw: 0.6, pitch: 0.22, dist: 6.2 };
+  const cam = { yaw: 0.6, pitch: 0.22, dist: 8.0 };
+  const focus = { x: 0, y: 0, z: 0 };          // smoothed flock centroid
 
   let W = 1, H = 1;
   function resize() {
@@ -463,7 +464,11 @@
     gl.clear(gl.COLOR_BUFFER_BIT);
 
     const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
-    const eye = [Math.sin(cam.yaw) * cp * cam.dist, sp * cam.dist, Math.cos(cam.yaw) * cp * cam.dist];
+    const eye = [
+      focus.x + Math.sin(cam.yaw) * cp * cam.dist,
+      focus.y + sp * cam.dist,
+      focus.z + Math.cos(cam.yaw) * cp * cam.dist,
+    ];
 
     gl.useProgram(prog.p);
     gl.uniform3f(prog.u.uEye, eye[0], eye[1], eye[2]);
@@ -584,6 +589,13 @@
 
   function advance() {
     step();
+    // follow the flock: a fixed camera loses the swarm the moment it drifts
+    let cx = 0, cy = 0, cz = 0;
+    for (let i = 0; i < N; i++) { cx += px[i]; cy += py[i]; cz += pz[i]; }
+    cx /= N; cy /= N; cz /= N;
+    focus.x += (cx - focus.x) * 0.03;
+    focus.y += (cy - focus.y) * 0.03;
+    focus.z += (cz - focus.z) * 0.03;
     if (!dragging) hawk.amt *= 0.90;
     upload();
   }

@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sand — 格子材料模拟</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23120e08'/%3E%3Cpath d='M4 26h24l-4-8H8z' fill='%23deb26e'/%3E%3Cpath d='M2 28h28v2H2z' fill='%23696e78'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #0b0906;
+    --panel-bg: rgba(24, 20, 14, .62);
+    --panel-line: rgba(236, 210, 160, .16);
+    --text: #f0e8da;
+    --dim: #9a8c76;
+    --accent: #e0b878;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; }
+  body {
+    font: 12px/1.45 -apple-system, "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+    color: var(--text); -webkit-font-smoothing: antialiased; touch-action: none;
+  }
+  #c {
+    display: block; width: 100vw; height: 100vh; touch-action: none; cursor: crosshair;
+    image-rendering: pixelated;
+  }
+
+  #back {
+    position: fixed; top: 14px; left: 16px; z-index: 6;
+    font-size: 10px; letter-spacing: .14em; text-transform: uppercase;
+    color: rgba(240, 232, 218, .40); text-decoration: none; transition: color .15s;
+  }
+  #back:hover { color: rgba(240, 232, 218, .92); }
+
+  #lang {
+    position: fixed; top: 12px; left: 62px; z-index: 6;
+    font: inherit; font-size: 9.5px; letter-spacing: .12em; text-transform: uppercase;
+    color: rgba(240, 232, 218, .42); background: transparent; cursor: pointer;
+    border: 1px solid rgba(240, 232, 218, .16); border-radius: 999px; padding: 2px 7px;
+    transition: color .15s, border-color .15s;
+  }
+  #lang:hover { color: rgba(240, 232, 218, .95); border-color: rgba(240, 232, 218, .45); }
+
+  #panel {
+    position: fixed; top: 16px; right: 16px; width: 210px;
+    background: var(--panel-bg); border: 1px solid var(--panel-line); border-radius: 14px;
+    padding: 14px;
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    box-shadow: 0 18px 50px rgba(0, 0, 0, .55);
+    transition: transform .28s cubic-bezier(.4, 0, .2, 1), opacity .28s;
+    user-select: none;
+  }
+  #panel.collapsed { transform: translateX(calc(100% + 24px)); opacity: 0; pointer-events: none; }
+
+  .label { display: block; color: var(--dim); letter-spacing: .1em; text-transform: uppercase; font-size: 9px; margin-bottom: 7px; }
+
+  #mats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-bottom: 14px; }
+  .mat {
+    height: 26px; border-radius: 6px; cursor: pointer; border: 1px solid rgba(255,255,255,.10);
+    font-size: 9.5px; letter-spacing: .06em; display: grid; place-items: center;
+    color: rgba(0,0,0,.55); font-weight: 600; opacity: .55;
+    transition: opacity .15s, transform .15s, box-shadow .15s;
+  }
+  .mat:hover { opacity: .85; }
+  .mat.on { opacity: 1; transform: scale(1.04); box-shadow: 0 0 0 1px var(--accent); }
+
+  .val { float: right; color: var(--accent); font-variant-numeric: tabular-nums; font-size: 10px; }
+
+  input[type=range] {
+    -webkit-appearance: none; appearance: none; width: 100%; height: 2px; margin: 0 0 14px;
+    background: rgba(236, 210, 160, .22); border-radius: 2px; outline: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 11px; height: 11px; border-radius: 50%;
+    background: var(--accent); box-shadow: 0 0 8px rgba(224, 184, 120, .7); cursor: pointer;
+  }
+  input[type=range]::-moz-range-thumb {
+    width: 11px; height: 11px; border: 0; border-radius: 50%; background: var(--accent);
+  }
+
+  #buttons { display: flex; gap: 5px; }
+  .btn {
+    flex: 1; padding: 6px 0; text-align: center; cursor: pointer; font-size: 10px;
+    letter-spacing: .08em; color: var(--text); border: 1px solid var(--panel-line); border-radius: 7px;
+    transition: background .15s, border-color .15s;
+  }
+  .btn:hover { background: rgba(224, 184, 120, .12); border-color: rgba(224, 184, 120, .4); }
+  .btn.on { color: #1a1206; background: var(--accent); border-color: var(--accent); font-weight: 600; }
+
+  #toggle {
+    position: fixed; top: 16px; right: 16px; width: 30px; height: 30px; z-index: 5;
+    display: grid; place-items: center; cursor: pointer; color: var(--dim);
+    border: 1px solid transparent; border-radius: 8px;
+    transition: transform .28s cubic-bezier(.4,0,.2,1), color .15s;
+  }
+  #toggle:hover { color: var(--text); border-color: var(--panel-line); }
+  #panel:not(.collapsed) ~ #toggle { transform: translateX(-220px); }
+
+  #hud {
+    position: fixed; left: 16px; bottom: 14px; pointer-events: none;
+    color: var(--dim); letter-spacing: .06em; text-transform: uppercase; font-size: 10px;
+  }
+  #hud b { color: var(--text); font-weight: 500; }
+
+  #err {
+    position: fixed; inset: 0; display: none; place-content: center; padding: 40px;
+    background: rgba(11, 9, 6, .94); color: #ff9a9a; white-space: pre-wrap; z-index: 20;
+    font-size: 12px; line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+<a id="back" href="../">← lab</a>
+<button id="lang" type="button">EN</button>
+<canvas id="c"></canvas>
+
+<div id="panel">
+  <span class="label" data-i18n="material">material</span>
+  <div id="mats"></div>
+
+  <span class="label"><span data-i18n="brush">brush</span><span class="val" id="vbrush">6</span></span>
+  <input type="range" id="brush" min="1" max="26" step="1" value="6">
+
+  <div id="buttons">
+    <div class="btn" id="pause" data-i18n="pause">PAUSE</div>
+    <div class="btn" id="clear" data-i18n="clear">CLEAR</div>
+  </div>
+</div>
+
+<div id="toggle">☰</div>
+<div id="hud"><b>SAND</b> · <span id="info">–</span> · <span id="fps">–</span> fps · <span data-i18n="hint">click and drag to pour</span></div>
+<div id="err"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const cvs = document.getElementById('c');
+  const ctx = cvs.getContext('2d', { alpha: false });
+  const errBox = document.getElementById('err');
+  if (!ctx) { errBox.style.display = 'grid'; errBox.textContent = '这个浏览器没有 canvas 2d。'; return; }
+
+  // ---- materials ---------------------------------------------------------------
+  const EMPTY = 0, SAND = 1, WATER = 2, STONE = 3, FIRE = 4, PLANT = 5, SMOKE = 6;
+
+  const MATS = [
+    { id: SAND,  name: 'SAND',  swatch: '#deb26e', hot: '1' },
+    { id: WATER, name: 'WATER', swatch: '#4a8ee0', hot: '2' },
+    { id: STONE, name: 'STONE', swatch: '#6d727c', hot: '3' },
+    { id: FIRE,  name: 'FIRE',  swatch: '#ff8a2a', hot: '4' },
+    { id: PLANT, name: 'PLANT', swatch: '#5fbf62', hot: '5' },
+    { id: SMOKE, name: 'SMOKE', swatch: '#5a606a', hot: '6' },
+  ];
+
+  // cell colours: 2 shades per material, picked per-cell at spawn so the heap
+  // does not read as one flat slab of colour
+  const COLOR = {
+    [SAND]:  [[222, 178, 110], [198, 152, 88]],
+    [WATER]: [[74, 142, 224], [52, 112, 190]],
+    [STONE]: [[109, 114, 124], [88, 92, 101]],
+    [FIRE]:  [[255, 150, 48], [240, 96, 32]],
+    [PLANT]: [[95, 191, 98], [66, 158, 74]],
+    [SMOKE]: [[92, 96, 106], [70, 74, 82]],
+  };
+
+  const P = { brush: 6, material: SAND, paused: false };
+
+  // ---- grid --------------------------------------------------------------------
+  let W = 320, H = 200;
+  let mat, shade, life, moved;   // flat typed arrays, one byte per cell
+
+  const idx = (x, y) => y * W + x;
+
+  function alloc(w, h) {
+    W = w; H = h;
+    mat = new Uint8Array(W * H);
+    shade = new Uint8Array(W * H);
+    life = new Uint8Array(W * H);
+    moved = new Uint8Array(W * H);
+    img = ctx.createImageData(W, H);
+    offscreen.width = W;
+    offscreen.height = H;
+  }
+
+  let img;
+
+  function setCell(x, y, m, l) {
+    if (x < 0 || y < 0 || x >= W || y >= H) return;
+    const i = idx(x, y);
+    mat[i] = m;
+    shade[i] = Math.random() < 0.5 ? 0 : 1;
+    life[i] = l === undefined ? 255 : l;
+  }
+
+  // ---- the rules ---------------------------------------------------------------
+  // One pass per frame, bottom row first so a grain never falls through the cell
+  // that was just vacated above it. `moved` stops a grain being processed twice
+  // after it swaps into a cell we have not visited yet.
+  function step() {
+    moved.fill(0);
+
+    // smoke and fire rise, so they are swept top-down; everything else falls
+    for (let y = 0; y < H; y++) {
+      const dir = y % 2 === 0 ? 1 : -1;      // alternate direction: no left-drift bias
+      for (let k = 0; k < W; k++) {
+        const x = dir > 0 ? k : W - 1 - k;
+        const i = idx(x, y);
+        const m = mat[i];
+        if (m === EMPTY || m === STONE || moved[i]) continue;
+
+        if (m === SAND) stepSand(x, y, i);
+        else if (m === WATER) stepWater(x, y, i);
+        else if (m === FIRE) stepFire(x, y, i);
+        else if (m === PLANT) stepPlant(x, y, i);
+        else if (m === SMOKE) stepSmoke(x, y, i);
+      }
+    }
+  }
+
+  function swap(i, j) {
+    const m = mat[i], s = shade[i], l = life[i];
+    mat[i] = mat[j]; shade[i] = shade[j]; life[i] = life[j];
+    mat[j] = m; shade[j] = s; life[j] = l;
+    moved[j] = 1;
+  }
+
+  // fall up to `max` cells in one frame when the column below is clear. At one
+  // cell per frame a poured stream reads as a dashed line instead of a stream.
+  function fall(x, y, i, max, through) {
+    let dy = 1;
+    while (dy <= max && y + dy < H) {
+      const c = mat[idx(x, y + dy)];
+      if (c === EMPTY || (through && c === WATER)) dy++;
+      else break;
+    }
+    dy--;
+    if (dy < 1) return false;
+    swap(i, idx(x, y + dy));
+    return true;
+  }
+
+  function stepSand(x, y, i) {
+    if (fall(x, y, i, 5, true)) return;      // sand sinks through water
+    const below = y + 1 < H ? idx(x, y + 1) : -1;
+    // slide off a heap: pick a diagonal at random, but only if that side is free
+    const dx = Math.random() < 0.5 ? -1 : 1;
+    const b1 = y + 1 < H ? idx(x + dx, y + 1) : -1;
+    if (b1 >= 0 && x + dx >= 0 && x + dx < W && (mat[b1] === EMPTY || mat[b1] === WATER)) { swap(i, b1); return; }
+    const b2 = y + 1 < H ? idx(x - dx, y + 1) : -1;
+    if (b2 >= 0 && x - dx >= 0 && x - dx < W && (mat[b2] === EMPTY || mat[b2] === WATER)) { swap(i, b2); }
+  }
+
+  function stepWater(x, y, i) {
+    if (fall(x, y, i, 4, false)) return;
+    const dx = Math.random() < 0.5 ? -1 : 1;
+    const d1 = y + 1 < H ? idx(x + dx, y + 1) : -1;
+    if (d1 >= 0 && x + dx >= 0 && x + dx < W && mat[d1] === EMPTY) { swap(i, d1); return; }
+    // spread sideways with a slow rate, otherwise water behaves like a gas
+    if (Math.random() < 0.55) {
+      const s = idx(x + dx, y);
+      if (x + dx >= 0 && x + dx < W && mat[s] === EMPTY) { swap(i, s); return; }
+      const s2 = idx(x - dx, y);
+      if (x - dx >= 0 && x - dx < W && mat[s2] === EMPTY) { swap(i, s2); }
+    }
+  }
+
+  function stepFire(x, y, i) {
+    // fire burns out; life is its remaining fuel
+    life[i] = life[i] > 6 ? life[i] - 6 : 0;
+    if (life[i] === 0) {
+      mat[i] = Math.random() < 0.55 ? SMOKE : EMPTY;
+      life[i] = Math.random() < 0.55 ? 90 + Math.random() * 60 : 255;
+      return;
+    }
+    // ignite neighbours that can burn, and boil water into steam
+    for (let k = 0; k < 4; k++) {
+      const nx = x + (k === 0 ? 1 : k === 1 ? -1 : 0);
+      const ny = y + (k === 2 ? 1 : k === 3 ? -1 : 0);
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const n = idx(nx, ny);
+      if (mat[n] === PLANT) { setCell(nx, ny, FIRE, 200); }
+      else if (mat[n] === WATER && Math.random() < 0.02) {
+        mat[n] = SMOKE; life[n] = 120 + Math.random() * 60;
+      }
+    }
+    // flames drift upward
+    if (Math.random() < 0.35 && y > 0) {
+      const up = idx(x, y - 1);
+      if (mat[up] === EMPTY) { swap(i, up); }
+    }
+  }
+
+  function stepPlant(x, y, i) {
+    // plants drink the water next to them and grow into it
+    if (Math.random() > 0.06) return;
+    for (let k = 0; k < 4; k++) {
+      const nx = x + (k === 0 ? 1 : k === 1 ? -1 : 0);
+      const ny = y + (k === 2 ? 1 : k === 3 ? -1 : 0);
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      if (mat[idx(nx, ny)] === WATER) { setCell(nx, ny, PLANT); return; }
+    }
+  }
+
+  function stepSmoke(x, y, i) {
+    if (life[i] > 0) { life[i] = Math.max(0, life[i] - 2); }
+    else { mat[i] = EMPTY; return; }
+    // rise, wander, and die at the ceiling
+    if (y === 0) { mat[i] = EMPTY; return; }
+    if (Math.random() < 0.55) {
+      const dx = Math.random() < 0.5 ? -1 : 1;
+      const up = idx(x, y - 1);
+      if (mat[up] === EMPTY) { swap(i, up); return; }
+      const diag = (x + dx >= 0 && x + dx < W) ? idx(x + dx, y - 1) : -1;
+      if (diag >= 0 && mat[diag] === EMPTY) { swap(i, diag); return; }
+      const side = (x + dx >= 0 && x + dx < W) ? idx(x + dx, y) : -1;
+      if (side >= 0 && mat[side] === EMPTY) { swap(i, side); }
+    }
+  }
+
+  // ---- painting ----------------------------------------------------------------
+  function paint(cx, cy, r, m) {
+    for (let y = -r; y <= r; y++) {
+      for (let x = -r; x <= r; x++) {
+        if (x * x + y * y > r * r) continue;
+        const gx = cx + x, gy = cy + y;
+        if (gx < 0 || gy < 0 || gx >= W || gy >= H) continue;
+        const i = idx(gx, gy);
+        if (m === EMPTY) { mat[i] = EMPTY; continue; }
+        // do not paint over a different solid: it is what lets you draw on the scene
+        if (mat[i] === STONE && m !== STONE) continue;
+        setCell(gx, gy, m, m === FIRE ? 255 : m === SMOKE ? 150 : 255);
+      }
+    }
+  }
+
+  // ---- render ------------------------------------------------------------------
+  let lastInfo = '';
+
+  // ---- resize: keep the grid at roughly 2.2 cells per CSS pixel -----------------
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.floor(innerWidth * dpr), h = Math.floor(innerHeight * dpr);
+    if (cvs.width !== w || cvs.height !== h) {
+      const oldMat = mat, oldShade = shade, oldLife = life, oW = W, oH = H;
+      cvs.width = w; cvs.height = h;
+      const scale = 2.2 * dpr;
+      const nw = Math.max(60, Math.round(w / scale)), nh = Math.max(40, Math.round(h / scale));
+      if (nw !== oW || nh !== oH) {
+        alloc(nw, nh);
+        if (oldMat) {
+          // copy the old field across so a window resize does not wipe the sandbox
+          for (let y = 0; y < Math.min(oH, nh); y++) {
+            for (let x = 0; x < Math.min(oW, nw); x++) {
+              const si = y * oW + x, di = y * nw + x;
+              mat[di] = oldMat[si]; shade[di] = oldShade[si]; life[di] = oldLife[si];
+            }
+          }
+        }
+        if (!seeded) { seed(); seeded = true; }
+      }
+    }
+    ctx.imageSmoothingEnabled = false;
+  }
+
+  // put the grid on the canvas at full size: the grid itself is the source image
+  function present() {
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(offscreen, 0, 0, W, H, 0, 0, cvs.width, cvs.height);
+  }
+
+  // render the cell field into a small offscreen canvas, then scale it up
+  const offscreen = document.createElement('canvas');
+  const octx = offscreen.getContext('2d');
+
+  function renderToOffscreen() {
+    const d = img.data;
+    for (let i = 0, o = 0; i < W * H; i++, o += 4) {
+      const m = mat[i];
+      if (m === EMPTY) { d[o] = 11; d[o + 1] = 9; d[o + 2] = 6; d[o + 3] = 255; continue; }
+      let c = COLOR[m][shade[i]];
+      if (m === SMOKE) {
+        const f = life[i] / 200;
+        c = [c[0] * f, c[1] * f, c[2] * f];
+      } else if (m === FIRE) {
+        const f = 0.45 + 0.55 * (life[i] / 255);
+        c = [c[0] * f, c[1] * f * f, c[2] * f];
+      }
+      d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255;
+    }
+    octx.putImageData(img, 0, 0);
+  }
+
+  // ---- the starting scene ------------------------------------------------------
+  let seeded = false;
+
+  function seed() {
+    mat.fill(0); life.fill(255);
+    const bw = 3;
+    const L = Math.floor(W * 0.04), R = Math.floor(W * 0.96);
+    const floorY = Math.floor(H * 0.93);
+    const rimY = Math.floor(H * 0.62);
+
+    // lower basin: walls and floor
+    for (let y = rimY; y <= floorY; y++) {
+      for (let k = 0; k < bw; k++) {
+        setCell(L + k, y, STONE);
+        setCell(R - k, y, STONE);
+      }
+    }
+    for (let x = L; x <= R; x++) {
+      for (let k = 0; k < bw; k++) setCell(x, floorY + k, STONE);
+    }
+
+    // upper shelf: an old stone terrace on the left, with a lip on its right edge
+    const shelfY = Math.floor(H * 0.34);
+    const sL = Math.floor(W * 0.06), sR = Math.floor(W * 0.44);
+    for (let x = sL; x <= sR; x++) {
+      for (let k = 0; k < bw; k++) setCell(x, shelfY + k, STONE);
+    }
+    // the tray needs walls on both sides or the sand just runs off the edge
+    for (let y = shelfY - Math.floor(H * 0.22); y < shelfY; y++) {
+      for (let k = 0; k < bw; k++) {
+        setCell(sL + k, y, STONE);
+        setCell(sR - k, y, STONE);
+      }
+    }
+
+    // sand heaped in the tray, mounded toward the right lip so it trickles over
+    for (let x = sL + bw; x < sR - bw + 1; x++) {
+      const t = (x - sL) / (sR - sL);
+      const height = Math.floor((0.05 + 0.16 * t * t) * H);
+      for (let k = 0; k < height; k++) setCell(x, shelfY - 1 - k, SAND);
+    }
+
+    // sand dune in the lower basin, against the left wall
+    const midX = Math.floor(W * 0.44);
+    for (let x = L + bw; x < midX; x++) {
+      const t = (x - L) / (midX - L);
+      const height = Math.floor((0.12 + 0.22 * t * t) * H);
+      for (let k = 0; k < height; k++) setCell(x, floorY - 1 - k, SAND);
+    }
+
+    // water pooled on the right of the lower basin
+    const waterTop = floorY - Math.floor(H * 0.13);
+    for (let x = midX; x < R - bw; x++) {
+      for (let y = waterTop; y < floorY; y++) setCell(x, y, WATER);
+    }
+
+    // plants drinking at the waterline
+    for (let k = 0; k < 30; k++) {
+      const x = midX + Math.floor(Math.random() * (R - midX - 8));
+      setCell(x, waterTop + Math.floor(Math.random() * 4), PLANT);
+    }
+
+    // a stream pouring off the top of the frame into the pool
+    const sx = Math.floor(W * 0.66);
+    for (let y = 0; y < waterTop; y++) {
+      for (let k = -1; k <= 1; k++) setCell(sx + k, y, SAND);
+    }
+  }
+
+  function clearAll() {
+    mat.fill(0); life.fill(255);
+  }
+
+  // ---- input -------------------------------------------------------------------
+  function brushAt(clientX, clientY) {
+    const r = cvs.getBoundingClientRect();
+    const x = Math.floor((clientX - r.left) * (W / r.width));
+    const y = Math.floor((clientY - r.top) * (H / r.height));
+    return [x, y];
+  }
+
+  let painting = false;
+
+  cvs.addEventListener('pointerdown', (e) => {
+    try { cvs.setPointerCapture(e.pointerId); } catch (err) { /* synthetic pointer */ }
+    painting = true;
+    const [x, y] = brushAt(e.clientX, e.clientY);
+    paint(x, y, P.brush, P.material);
+  });
+  cvs.addEventListener('pointermove', (e) => {
+    if (!painting) return;
+    const [x, y] = brushAt(e.clientX, e.clientY);
+    paint(x, y, P.brush, P.material);
+  });
+  const stop = () => { painting = false; };
+  cvs.addEventListener('pointerup', stop);
+  cvs.addEventListener('pointercancel', stop);
+  cvs.addEventListener('pointerleave', stop);
+
+  // ---- UI ----------------------------------------------------------------------
+  const el = (id) => document.getElementById(id);
+
+  const matWrap = el('mats');
+  MATS.forEach((m, i) => {
+    const d = document.createElement('div');
+    d.className = 'mat' + (i === 0 ? ' on' : '');
+    d.style.background = m.swatch;
+    d.textContent = m.name;
+    d.dataset.id = m.id;
+    d.onclick = () => {
+      P.material = m.id;
+      [...matWrap.children].forEach((c) => c.classList.toggle('on', c === d));
+    };
+    matWrap.appendChild(d);
+  });
+
+  el('brush').oninput = (e) => { P.brush = +e.target.value; el('vbrush').textContent = P.brush; };
+  el('pause').onclick = () => {
+    P.paused = !P.paused;
+    el('pause').classList.toggle('on', P.paused);
+    el('pause').dataset.i18n = P.paused ? 'resume' : 'pause';
+    el('pause').textContent = document.documentElement.lang === 'zh'
+      ? (P.paused ? '继续' : '暂停') : (P.paused ? 'RESUME' : 'PAUSE');
+  };
+  el('clear').onclick = clearAll;
+
+  const panel = el('panel');
+  el('toggle').onclick = () => panel.classList.toggle('collapsed');
+
+  // keyboard shortcuts: 1-6 pick a material, space pauses
+  addEventListener('keydown', (e) => {
+    const m = MATS.find((x) => x.hot === e.key);
+    if (m) {
+      P.material = m.id;
+      [...matWrap.children].forEach((c) => c.classList.toggle('on', +c.dataset.id === m.id));
+    } else if (e.code === 'Space') {
+      e.preventDefault();
+      el('pause').click();
+    }
+  });
+
+  // ---- loop --------------------------------------------------------------------
+  let frames = 0, fpsT = performance.now(), lastT = performance.now();
+
+  function loop(now) {
+    const dt = Math.min(60, now - lastT);
+    lastT = now;
+    resize();
+    if (!P.paused) step();
+    renderToOffscreen();
+    present();
+
+    frames++;
+    if (now - fpsT > 500) {
+      const rate = Math.round(frames * 1000 / (now - fpsT));
+      el('fps').textContent = rate < 1 ? '–' : rate;
+      frames = 0; fpsT = now;
+
+      // count what is actually on the grid: the cheap way to answer "is it alive"
+      let counts = { sand: 0, water: 0, fire: 0, plant: 0, smoke: 0 };
+      for (let i = 0; i < W * H; i++) {
+        const m = mat[i];
+        if (m === SAND) counts.sand++;
+        else if (m === WATER) counts.water++;
+        else if (m === FIRE) counts.fire++;
+        else if (m === PLANT) counts.plant++;
+        else if (m === SMOKE) counts.smoke++;
+      }
+      lastInfo = `${W}×${H} · sand ${counts.sand} · water ${counts.water} · fire ${counts.fire}`;
+      el('info').textContent = lastInfo;
+    }
+    requestAnimationFrame(loop);
+  }
+
+  // ---- debug hooks -------------------------------------------------------------
+  window.__sd = {
+    P, step, paint, clearAll, seed,
+    get grid() { return { W, H, mat, life }; },
+    counts() {
+      const c = {};
+      for (let i = 0; i < W * H; i++) { const k = mat[i]; c[k] = (c[k] || 0) + 1; }
+      return { w: W, h: H, empty: c[EMPTY] || 0, sand: c[SAND] || 0, water: c[WATER] || 0,
+               stone: c[STONE] || 0, fire: c[FIRE] || 0, plant: c[PLANT] || 0, smoke: c[SMOKE] || 0 };
+    },
+    run(n) { for (let i = 0; i < (n || 60); i++) step(); renderToOffscreen(); present(); },
+    // is anything actually moving? count cells that differ from a snapshot
+    motion(n) {
+      const before = mat.slice();
+      for (let i = 0; i < (n || 30); i++) step();
+      let diff = 0;
+      for (let i = 0; i < W * H; i++) if (before[i] !== mat[i]) diff++;
+      return { changed: diff, pct: +(diff / (W * H) * 100).toFixed(2) };
+    },
+  };
+
+  alloc(W, H);
+  resize();
+  seed();
+  seeded = true;
+  for (let i = 0; i < 60; i++) step();     // let the pile settle before the first paint
+  renderToOffscreen();
+  present();
+  requestAnimationFrame(loop);
+})();
+</script>
+
+<script>
+/* ---- zh/en toggle (inline so the demo stays a single file) ------------------ */
+(() => {
+  const DICT = {
+    zh: { material: '材料', brush: '笔刷', pause: '暂停', resume: '继续', clear: '清空',
+          hint: '按住拖动就能倒' },
+    en: { material: 'material', brush: 'brush', pause: 'PAUSE', resume: 'RESUME', clear: 'CLEAR',
+          hint: 'click and drag to pour' },
+  };
+  const btn = document.getElementById('lang');
+
+  function initialLang() {
+    const q = new URLSearchParams(location.search).get('lang');
+    if (q === 'zh' || q === 'en') return q;
+    try {
+      const saved = localStorage.getItem('webgl-lab.lang');
+      if (saved === 'zh' || saved === 'en') return saved;
+    } catch (e) { /* storage blocked */ }
+    return (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+  }
+
+  let lang = initialLang();
+
+  function apply(l) {
+    lang = l;
+    const d = DICT[l];
+    document.documentElement.lang = l === 'zh' ? 'zh-CN' : 'en';
+    document.querySelectorAll('[data-i18n]').forEach((el) => {
+      const s = d[el.dataset.i18n];
+      if (s == null) return;
+      if (el.dataset.i18nAttr) el.setAttribute(el.dataset.i18nAttr, s);
+      else el.textContent = s;
+    });
+    btn.textContent = l === 'zh' ? 'EN' : '中';
+    btn.title = l === 'zh' ? '切换成英文' : '切换到中文';
+    try { localStorage.setItem('webgl-lab.lang', l); } catch (e) { /* ignore */ }
+  }
+
+  btn.addEventListener('click', () => apply(lang === 'zh' ? 'en' : 'zh'));
+  apply(lang);
+})();
+</script>
+</body>
+</html>

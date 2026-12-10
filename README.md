@@ -29,6 +29,7 @@ a single file.
 | **Mandelbulb** | 3D fractal — distance estimator + orbit traps | <https://yusiwen.cn/webgl-lab/bulb/> |
 | **Curl** | Divergence-free flow field + accumulative trails | <https://yusiwen.cn/webgl-lab/curl/> |
 | **Clouds** | Volumetric raymarching — fBm density, light march | <https://yusiwen.cn/webgl-lab/clouds/> |
+| **Sand** | Falling-sand cellular automaton — 6 materials | <https://yusiwen.cn/webgl-lab/sand/> |
 
 ---
 
@@ -612,6 +613,35 @@ comes out of that integral.
   hard line that no amount of noise hides.
 - 56 steps × (1 + 5) density lookups at 50 % resolution is the sweet spot; the FBO/upscale trick
   from the Mandelbulb applies unchanged.
+
+## Sand (falling-sand automaton)
+
+[![Sand](sand/assets/screenshot.jpg)](sand/index.html)
+
+Live: **<https://yusiwen.cn/webgl-lab/sand/>**
+
+![demo](sand/assets/demo.gif)
+
+Six materials in one `Uint8Array` — sand, water, stone, fire, plant, smoke — plus a per-cell shade
+byte so a heap is not one flat colour. Each frame sweeps every cell once, bottom-up for the
+fallers and always in an alternating left-to-right / right-to-left order, and a `moved` byte stops
+a grain from being processed twice after it swaps into a cell the sweep has not reached yet.
+
+- **One cell per frame turns a poured stream into a dashed line.** Grains must fall up to 4–5 cells
+  in a frame when the column below is clear; then the stream is continuous and gravity looks like
+  gravity.
+- **Alternate the sweep direction per row.** A fixed left-to-right order makes every pile drift
+  left by one cell per frame — a bug that looks exactly like "the sand is being blown sideways".
+- **Water needs a spread rate below 1.** Spreading every frame makes it behave like a gas; `0.55`
+  of the time, plus a diagonal preference, is what reads as liquid.
+- **Let materials swap rather than push.** Sand sinking through water, fire rising through smoke,
+  water boiling into steam: all of it is a straight `swap(i, j)` of both value arrays.
+- **`putImageData` clips to the canvas size.** An offscreen canvas defaults to 300×150; render into
+  it without setting `.width/.height` and you get a quarter of the field. Resize it whenever the
+  grid is reallocated.
+- Scale the grid up with `drawImage(..., 0, 0, W, H, 0, 0, cw, ch)` plus
+  `imageSmoothingEnabled = false`, and use `ffmpeg -vf scale=...:flags=neighbor` for the still —
+  any bilinear step turns crisp cells into mush.
 
 ## License
 

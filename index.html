@@ -295,6 +295,18 @@
     </div>
   </a>
 
+  <a class="card" href="sand/">
+    <img class="shot" src="sand/assets/screenshot.jpg" data-i18n="sd.alt" data-i18n-attr="alt"
+         alt="落沙模拟截图：沙丘、水池、水边燃烧的植物">
+    <div class="body">
+      <div class="head"><h2>Sand</h2><span class="arrow">→</span></div>
+      <p data-i18n="sd.desc">六种材料，六条规则，格子跟格子交换。沙往下掉、遇水会沉；水铺平自己；火顺着植物爬、把水烧成汽；植物碰着水就长。没有物理引擎，每格只看下面和旁边那几个邻居——可是沙堆会塌、水会找水平面。</p>
+      <div class="tags">
+        <span class="tag">cellular automaton</span><span class="tag">powder</span><span class="tag">no engine</span>
+      </div>
+    </div>
+  </a>
+
 </main>
 
 <footer class="mono">
@@ -339,6 +351,8 @@
       'ck.desc': '四万个粒子被一个无散度噪声场推着走。场是「向量势的旋度」，所以永远不会堆积、也不会抽空——只有旋涡。粒子每一帧往拖尾缓冲里滴一点光，缓冲自己慢慢变暗，于是运动被记成了丝。',
       'cl.alt': '云海截图：低垂的太阳与层积云顶',
       'cl.desc': '体积渲染，不是表面渲染：每条视线在云层这块厚板里走 56 步，每步查一次分形噪声的密度，再朝太阳走 5 步问「有多少云挡着」。看到的是沿视线积分的吸收与散射——边缘透光、底部发暗，都是这个积分自己长出来的。',
+      'sd.alt': '落沙模拟截图：沙丘、水池、水边燃烧的植物',
+      'sd.desc': '六种材料，六条规则，格子跟格子交换。沙往下掉、遇水会沉；水铺平自己；火顺着植物爬、把水烧成汽；植物碰着水就长。没有物理引擎，每格只看下面和旁边那几个邻居——可是沙堆会塌、水会找水平面。',
       'footer.license': 'MIT · 代码与说明：',
       'footer.new': '新玩具 = 新目录 + 一个 index.html',
     },
@@ -374,6 +388,8 @@
       'ck.desc': 'Forty thousand particles pushed around by a divergence-free noise field. The field is the curl of a vector potential, so it never piles up and never drains — only swirls. Every frame the particles drop a little light into a trail buffer that fades on its own, which is how motion gets recorded as silk.',
       'cl.alt': 'Screenshot of a cloud sea with a low sun',
       'cl.desc': 'Volumetrics, not surfaces: every ray takes 56 steps through a slab of fog, sampling fractal noise for density, then five more steps toward the sun to ask how much cloud is in the way. What you see is Beer-Lambert absorption integrated along the ray — bright edges and dark undersides are what the integral does on its own.',
+      'sd.alt': 'Screenshot of a falling-sand sandbox: a dune, a pool, burning plants on the waterline',
+      'sd.desc': 'Six materials, six rules, cells swapping with cells. Sand falls and sinks through water, water spreads until it finds its level, fire crawls along plants and boils water into steam, plants grow into any water they touch. There is no physics engine — each cell only looks at the few neighbours below and beside it, and yet the pile slumps and the pool levels itself.',
       'footer.license': 'MIT · code and notes: ',
       'footer.new': 'a new toy = a new folder with one index.html',
     },

@@ -319,6 +319,18 @@
     </div>
   </a>
 
+  <a class="card" href="truchet/">
+    <img class="shot" src="truchet/assets/screenshot.jpg" data-i18n="tc.alt" data-i18n-attr="alt"
+         alt="Truchet 铺砖截图：青色的圆弧回路与流动的光带">
+    <div class="body">
+      <div class="head"><h2>Truchet</h2><span class="arrow">→</span></div>
+      <p data-i18n="tc.desc">每块砖里放两个四分之一圆弧，圆心在对角上。随机翻一面，相邻的弧头刚好在半砖处接上——于是整块平面被缝成一条条闭合的回路，永远走不到尽头。光沿着弧长流动，你看到的那股「电流」其实是角度在走。</p>
+      <div class="tags">
+        <span class="tag">truchet</span><span class="tag">procedural</span><span class="tag">tiling</span>
+      </div>
+    </div>
+  </a>
+
 </main>
 
 <footer class="mono">
@@ -367,6 +379,8 @@
       'sd.desc': '六种材料，六条规则，格子跟格子交换。沙往下掉、遇水会沉；水铺平自己；火顺着植物爬、把水烧成汽；植物碰着水就长。没有物理引擎，每格只看下面和旁边那几个邻居——可是沙堆会塌、水会找水平面。',
       'rg.alt': '刚体物理截图：坡道上堆叠的彩色方块',
       'rg.desc': '真的物理引擎：分离轴检测、接触点、顺序冲量。每块有质量和转动惯量，所以撞在角上会转、落在面上会停。没有网格碰撞、没有约束求解器——只有每对盒子互相推的那点冲量，和一点点「允许重叠」的宽容。',
+      'tc.alt': 'Truchet 铺砖截图：青色的圆弧回路与流动的光带',
+      'tc.desc': '每块砖里放两个四分之一圆弧，圆心在对角上。随机翻一面，相邻的弧头刚好落在砖边的中点接上——于是整块平面被缝成一条条闭合回路，永远走不到尽头。光沿着弧长流动，你看到的那股「电流」其实是角度在走。',
       'footer.license': 'MIT · 代码与说明：',
       'footer.new': '新玩具 = 新目录 + 一个 index.html',
     },
@@ -406,6 +420,8 @@
       'sd.desc': 'Six materials, six rules, cells swapping with cells. Sand falls and sinks through water, water spreads until it finds its level, fire crawls along plants and boils water into steam, plants grow into any water they touch. There is no physics engine — each cell only looks at the few neighbours below and beside it, and yet the pile slumps and the pool levels itself.',
       'rg.alt': 'Screenshot of rigid bodies: coloured boxes piled on ramps',
       'rg.desc': 'An actual physics engine: separating-axis tests, contact points, sequential impulses. Every box has mass and a moment of inertia, so a hit on a corner spins it and a hit on a face stops it. No mesh collision and no constraint solver — just the impulse each pair of boxes trades, plus a little tolerance for overlap.',
+      'tc.alt': 'Screenshot of a Truchet tiling: teal arcs joined into endless loops',
+      'tc.desc': 'Two quarter circles per tile, centred on opposite corners. Flip a tile at random and its arc ends land exactly on the midpoints of the tile edges, so neighbours join up — the whole plane is stitched into closed loops that never end. Light travels along the arc length, which means the current you see is just an angle running.',
       'footer.license': 'MIT · code and notes: ',
       'footer.new': 'a new toy = a new folder with one index.html',
     },

@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Truchet — 无尽回路</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23090b12'/%3E%3Cpath d='M4 20a6 6 0 0 1 6-6h12' fill='none' stroke='%237be0c8' stroke-width='2.4'/%3E%3Cpath d='M28 12a6 6 0 0 1-6 6H10' fill='none' stroke='%23e8a0d8' stroke-width='2.4'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #06080e;
+    --panel-bg: rgba(14, 18, 28, .60);
+    --panel-line: rgba(190, 210, 240, .16);
+    --text: #e6ecf6;
+    --dim: #7b889e;
+    --accent: #8de0c8;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; }
+  body {
+    font: 12px/1.45 -apple-system, "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+    color: var(--text); -webkit-font-smoothing: antialiased; touch-action: none;
+  }
+  #c { display: block; width: 100vw; height: 100vh; touch-action: none; cursor: crosshair; }
+
+  #back {
+    position: fixed; top: 14px; left: 16px; z-index: 6;
+    font-size: 10px; letter-spacing: .14em; text-transform: uppercase;
+    color: rgba(230, 236, 246, .40); text-decoration: none; transition: color .15s;
+  }
+  #back:hover { color: rgba(230, 236, 246, .92); }
+
+  #lang {
+    position: fixed; top: 12px; left: 62px; z-index: 6;
+    font: inherit; font-size: 9.5px; letter-spacing: .12em; text-transform: uppercase;
+    color: rgba(230, 236, 246, .42); background: transparent; cursor: pointer;
+    border: 1px solid rgba(230, 236, 246, .16); border-radius: 999px; padding: 2px 7px;
+    transition: color .15s, border-color .15s;
+  }
+  #lang:hover { color: rgba(230, 236, 246, .95); border-color: rgba(230, 236, 246, .45); }
+
+  #panel {
+    position: fixed; top: 16px; right: 16px; width: 224px;
+    background: var(--panel-bg); border: 1px solid var(--panel-line); border-radius: 14px;
+    padding: 14px 14px 12px;
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    box-shadow: 0 18px 50px rgba(0, 0, 0, .5);
+    transition: transform .28s cubic-bezier(.4, 0, .2, 1), opacity .28s;
+    user-select: none;
+  }
+  #panel.collapsed { transform: translateX(calc(100% + 24px)); opacity: 0; pointer-events: none; }
+
+  .row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .label { color: var(--dim); letter-spacing: .1em; text-transform: uppercase; font-size: 9px; }
+  .val { color: var(--accent); font-variant-numeric: tabular-nums; font-size: 10px; }
+
+  #palettes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin: 2px 0 12px; }
+  .sw { height: 16px; border-radius: 4px; cursor: pointer; border: 1px solid rgba(255,255,255,.08); opacity: .5; transition: opacity .15s, transform .15s; }
+  .sw:hover { opacity: .8; }
+  .sw.on { opacity: 1; transform: scale(1.05); box-shadow: 0 0 0 1px var(--accent); }
+
+  input[type=range] {
+    -webkit-appearance: none; appearance: none; width: 100%; height: 2px; margin: 4px 0 10px;
+    background: rgba(190, 210, 240, .22); border-radius: 2px; outline: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 11px; height: 11px; border-radius: 50%;
+    background: var(--accent); box-shadow: 0 0 8px rgba(141, 224, 200, .7); cursor: pointer;
+  }
+  input[type=range]::-moz-range-thumb {
+    width: 11px; height: 11px; border: 0; border-radius: 50%; background: var(--accent);
+  }
+
+  #buttons { display: flex; gap: 5px; margin-top: 2px; }
+  .btn {
+    flex: 1; padding: 6px 0; text-align: center; cursor: pointer; font-size: 10px;
+    letter-spacing: .08em; color: var(--text); border: 1px solid var(--panel-line); border-radius: 7px;
+    transition: background .15s, border-color .15s;
+  }
+  .btn:hover { background: rgba(141, 224, 200, .12); border-color: rgba(141, 224, 200, .4); }
+  .btn.on { color: #06120e; background: var(--accent); border-color: var(--accent); font-weight: 600; }
+
+  #toggle {
+    position: fixed; top: 16px; right: 16px; width: 30px; height: 30px; z-index: 5;
+    display: grid; place-items: center; cursor: pointer; color: var(--dim);
+    border: 1px solid transparent; border-radius: 8px;
+    transition: transform .28s cubic-bezier(.4,0,.2,1), color .15s;
+  }
+  #toggle:hover { color: var(--text); border-color: var(--panel-line); }
+  #panel:not(.collapsed) ~ #toggle { transform: translateX(-234px); }
+
+  #hud {
+    position: fixed; left: 16px; bottom: 14px; pointer-events: none;
+    color: var(--dim); letter-spacing: .06em; text-transform: uppercase; font-size: 10px;
+  }
+  #hud b { color: var(--text); font-weight: 500; }
+
+  #err {
+    position: fixed; inset: 0; display: none; place-content: center; padding: 40px;
+    background: rgba(6, 8, 14, .94); color: #ff9a9a; white-space: pre-wrap; z-index: 20;
+    font-size: 12px; line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+<a id="back" href="../">← lab</a>
+<button id="lang" type="button">EN</button>
+<canvas id="c"></canvas>
+
+<div id="panel">
+  <div class="row"><span class="label" data-i18n="palette">palette</span><span class="val" id="pname">MINT</span></div>
+  <div id="palettes"></div>
+
+  <div class="row"><span class="label" data-i18n="tiles">tiles</span><span class="val" id="vtiles"></span></div>
+  <input type="range" id="tiles" min="4" max="26" step="1" value="12">
+
+  <div class="row"><span class="label" data-i18n="width">tube</span><span class="val" id="vwidth"></span></div>
+  <input type="range" id="width" min="0.04" max="0.34" step="0.01" value="0.11">
+
+  <div class="row"><span class="label" data-i18n="flow">flow</span><span class="val" id="vspeed"></span></div>
+  <input type="range" id="speed" min="0" max="3" step="0.05" value="1">
+
+  <div class="row"><span class="label" data-i18n="layers">layers</span><span class="val" id="vlayers"></span></div>
+  <input type="range" id="layers" min="1" max="3" step="1" value="2">
+
+  <div id="buttons">
+    <div class="btn on" id="flow" data-i18n="animate">FLOW</div>
+    <div class="btn" id="reseed" data-i18n="reseed">RESEED</div>
+  </div>
+</div>
+
+<div id="toggle">☰</div>
+<div id="hud"><b>TRUCHET</b> · <span id="info">–</span> · <span id="fps">–</span> fps · <span data-i18n="hint">click to rethrow the tiles</span></div>
+<div id="err"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const cvs = document.getElementById('c');
+  const errBox = document.getElementById('err');
+  const fail = (m) => { errBox.style.display = 'grid'; errBox.textContent = m; throw new Error(m); };
+
+  const gl = cvs.getContext('webgl2', { alpha: false, depth: false, stencil: false, antialias: false,
+                                       powerPreference: 'high-performance', preserveDrawingBuffer: true });
+  if (!gl) fail('这个浏览器没有 WebGL2。');
+
+  const P = { tiles: 12, width: 0.11, speed: 1, layers: 2, animate: true, palette: 0, seed: 0 };
+
+  const PALETTES = [
+    { name: 'MINT',  a: [0.42, 1.00, 0.82], b: [0.30, 0.62, 1.00], bg: [0.030, 0.045, 0.062] },
+    { name: 'ROSE',  a: [1.00, 0.52, 0.72], b: [1.00, 0.78, 0.42], bg: [0.055, 0.030, 0.045] },
+    { name: 'ICE',   a: [0.70, 0.88, 1.00], b: [0.46, 0.58, 0.95], bg: [0.028, 0.038, 0.058] },
+    { name: 'SODA',  a: [0.98, 0.94, 0.60], b: [0.42, 0.92, 0.60], bg: [0.040, 0.048, 0.038] },
+  ];
+
+  const VS = `#version 300 es
+  precision highp float;
+  out vec2 vUv;
+  void main() {
+    vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+    vUv = p;
+    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+  }`;
+
+  const FS = `#version 300 es
+  precision highp float;
+  in vec2 vUv;
+  uniform vec2 uRes;
+  uniform float uTime, uTiles, uWidth, uSpeed, uLayers, uSeed, uAnimate;
+  uniform vec3 uA, uB, uBg;
+  uniform vec2 uPointer;
+  out vec4 o;
+
+  float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+  }
+
+  // One Truchet layer. Every tile holds two quarter circles centred on opposite
+  // corners; flipping which pair of corners is used turns an arc into its mirror.
+  // Because the arcs always end on the midpoints of the tile edges, neighbouring
+  // tiles join up and the whole plane becomes one set of closed loops.
+  vec3 layer(vec2 uv, float scale, float t, float phase, vec3 col, float gain) {
+    vec2 p = uv * scale + phase;
+    vec2 cell = floor(p);
+    vec2 f = fract(p);
+
+    float h = hash21(cell + uSeed);
+    // two possible corner pairs; h decides which mirror we get
+    vec2 c0, c1;
+    if (h < 0.5) { c0 = vec2(0.0, 0.0); c1 = vec2(1.0, 1.0); }
+    else         { c0 = vec2(0.0, 1.0); c1 = vec2(1.0, 0.0); }
+
+    vec3 acc = vec3(0.0);
+    for (int k = 0; k < 2; k++) {
+      vec2 c = k == 0 ? c0 : c1;
+      vec2 d = f - c;
+      float r = length(d);
+      // distance to the quarter arc of radius 0.5 centred at c
+      float dist = abs(r - 0.5);
+      // only draw it where the arc actually lives: the quadrant that points into
+      // the tile from that corner
+      vec2 s = vec2(c.x > 0.5 ? -1.0 : 1.0, c.y > 0.5 ? -1.0 : 1.0);
+      float inside = step(0.0, d.x * s.x) * step(0.0, d.y * s.y);
+
+      float tube = smoothstep(uWidth, uWidth * 0.35, dist) * inside;
+      float glow = smoothstep(uWidth * 3.2, 0.0, dist) * inside;
+      acc += col * (tube * 1.35 + glow * 0.30) * gain;
+
+      // dashes travelling along the arc: the arc length is angle * radius, so a
+      // phase in angle reads as flow through the tube
+      float ang = atan(d.y, d.x);
+      float flow = fract(ang * (1.0 / 1.5707963) * 1.2 - t * 0.55 + h * 3.0);
+      float pulse = smoothstep(0.55, 0.92, flow) * tube;
+      acc += col * pulse * 1.1 * gain;
+    }
+    return acc;
+  }
+
+  void main() {
+    vec2 uv = vUv * uRes / uRes.y;            // keep the tiles square on any canvas
+    float t = uAnimate > 0.5 ? uTime * uSpeed : 0.0;
+
+    vec2 q = vUv - 0.5;
+    vec3 col = uBg * (1.0 - dot(q, q) * 0.9);
+
+    // three layers, each at a different scale and phase: the coarse one reads as
+    // structure, the fine ones as texture
+    col += layer(uv, uTiles, t, 0.0, uA, 0.95);
+    if (uLayers > 1.5) col += layer(uv * 1.7 + 11.0, uTiles * 0.55, t * 0.7, 3.3, uB, 0.34);
+    if (uLayers > 2.5) col += layer(uv * 2.6 + 27.0, uTiles * 0.35, t * 1.4, 7.1, uA * 0.7 + uB * 0.3, 0.20);
+
+    // a soft light under the cursor, so the surface reacts to being touched
+    float pd = length((vUv - uPointer) * vec2(uRes.x / uRes.y, 1.0));
+    col += uA * smoothstep(0.42, 0.0, pd) * 0.06;
+
+    col = col / (1.0 + col * 0.85);
+    col = pow(clamp(col, 0.0, 1.0), vec3(0.95));
+    o = vec4(col, 1.0);
+  }`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) fail('shader:\n' + gl.getShaderInfoLog(s));
+    return s;
+  }
+  const prog = (() => {
+    const p = gl.createProgram();
+    gl.attachShader(p, compile(gl.VERTEX_SHADER, VS));
+    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, FS));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) fail('link:\n' + gl.getProgramInfoLog(p));
+    const u = {};
+    const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < n; i++) {
+      const info = gl.getActiveUniform(p, i);
+      const name = info.name.replace(/\[0\]$/, '');
+      let loc = gl.getUniformLocation(p, info.name);
+      if (loc === null && info.size > 1) loc = gl.getUniformLocation(p, name + '[0]');
+      u[name] = loc;
+    }
+    return { p, u };
+  })();
+
+  const vao = gl.createVertexArray();
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.floor(innerWidth * dpr), h = Math.floor(innerHeight * dpr);
+    if (cvs.width !== w || cvs.height !== h) { cvs.width = w; cvs.height = h; }
+  }
+  addEventListener('resize', resize, { passive: true });
+
+  let time = 0;
+  const pointer = { x: 0.5, y: 0.5 };
+
+  function draw() {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, cvs.width, cvs.height);
+    gl.useProgram(prog.p);
+
+    const pal = PALETTES[P.palette];
+    gl.uniform2f(prog.u.uRes, cvs.width, cvs.height);
+    gl.uniform1f(prog.u.uTime, time);
+    gl.uniform1f(prog.u.uTiles, P.tiles);
+    gl.uniform1f(prog.u.uWidth, P.width);
+    gl.uniform1f(prog.u.uSpeed, P.speed);
+    gl.uniform1f(prog.u.uLayers, P.layers);
+    gl.uniform1f(prog.u.uSeed, P.seed);
+    gl.uniform1f(prog.u.uAnimate, P.animate ? 1 : 0);
+    gl.uniform3fv(prog.u.uA, pal.a);
+    gl.uniform3fv(prog.u.uB, pal.b);
+    gl.uniform3fv(prog.u.uBg, pal.bg);
+    gl.uniform2f(prog.u.uPointer, pointer.x, pointer.y);
+
+    gl.bindVertexArray(vao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  // ---- input -------------------------------------------------------------------
+  function toUv(e) {
+    const r = cvs.getBoundingClientRect();
+    return [(e.clientX - r.left) / r.width, 1 - (e.clientY - r.top) / r.height];
+  }
+  cvs.addEventListener('pointermove', (e) => {
+    const [x, y] = toUv(e);
+    pointer.x = x; pointer.y = y;
+  });
+  cvs.addEventListener('pointerdown', (e) => {
+    const [x, y] = toUv(e);
+    pointer.x = x; pointer.y = y;
+    P.seed = Math.random() * 100;
+    draw();
+  });
+
+  // ---- UI ----------------------------------------------------------------------
+  const el = (id) => document.getElementById(id);
+
+  const palWrap = el('palettes');
+  PALETTES.forEach((p, i) => {
+    const d = document.createElement('div');
+    d.className = 'sw' + (i === 0 ? ' on' : '');
+    const rgb = (c) => `rgb(${c.map((v) => Math.round(Math.min(1, v) * 255)).join(',')})`;
+    d.style.background = `linear-gradient(90deg, ${rgb(p.a)}, ${rgb(p.b)})`;
+    d.onclick = () => {
+      P.palette = i;
+      [...palWrap.children].forEach((c, j) => c.classList.toggle('on', j === i));
+      el('pname').textContent = p.name;
+    };
+    palWrap.appendChild(d);
+  });
+
+  function sync() {
+    el('vtiles').textContent = P.tiles;
+    el('vwidth').textContent = P.width.toFixed(2);
+    el('vspeed').textContent = P.speed.toFixed(2);
+    el('vlayers').textContent = P.layers;
+  }
+  el('tiles').oninput = (e) => { P.tiles = +e.target.value; sync(); };
+  el('width').oninput = (e) => { P.width = +e.target.value; sync(); };
+  el('speed').oninput = (e) => { P.speed = +e.target.value; sync(); };
+  el('layers').oninput = (e) => { P.layers = +e.target.value; sync(); };
+  el('flow').onclick = () => { P.animate = !P.animate; el('flow').classList.toggle('on', P.animate); };
+  el('reseed').onclick = () => { P.seed = Math.random() * 100; draw(); };
+
+  const panel = el('panel');
+  el('toggle').onclick = () => panel.classList.toggle('collapsed');
+
+  // ---- loop --------------------------------------------------------------------
+  let last = performance.now(), frames = 0, fpsT = performance.now();
+
+  function loop(now) {
+    resize();
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    if (P.animate) time += dt;
+    draw();
+
+    frames++;
+    if (now - fpsT > 500) {
+      const rate = Math.round(frames * 1000 / (now - fpsT));
+      el('fps').textContent = rate < 1 ? '–' : rate;
+      el('info').textContent = `${P.tiles}×${P.tiles} tiles`;
+      frames = 0; fpsT = now;
+    }
+    requestAnimationFrame(loop);
+  }
+
+  // ---- debug hooks -------------------------------------------------------------
+  window.__tr = {
+    P, draw,
+    set(p) { Object.assign(P, p); sync(); draw(); },
+    advance(n, dt) { for (let i = 0; i < (n || 1); i++) time += (dt || 0.016); draw(); },
+    reseed() { P.seed = Math.random() * 100; draw(); },
+    // mean brightness over the frame: a pattern that failed to draw reads ~black,
+    // one that is over-lit reads near 255
+    stats() {
+      draw();
+      const w = 128, h = 96;
+      const px = new Uint8Array(w * h * 4);
+      gl.readPixels((cvs.width - w) >> 1, (cvs.height - h) >> 1, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      let sum = 0, mx = 0, lit = 0;
+      for (let i = 0; i < w * h; i++) {
+        const v = (px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2]) / 3;
+        sum += v; if (v > mx) mx = v; if (v > 30) lit++;
+      }
+      return { mean: +(sum / (w * h)).toFixed(1), max: mx, litPct: +(lit / (w * h) * 100).toFixed(1) };
+    },
+  };
+
+  resize();
+  sync();
+  draw();
+  requestAnimationFrame(loop);
+})();
+</script>
+
+<script>
+/* ---- zh/en toggle (inline so the demo stays a single file) ------------------ */
+(() => {
+  const DICT = {
+    zh: { palette: '调色板', tiles: '砖数', width: '管径', flow: '流速', layers: '层数',
+          animate: '流动', reseed: '重排', hint: '点一下重新洗牌' },
+    en: { palette: 'palette', tiles: 'tiles', width: 'tube', flow: 'flow', layers: 'layers',
+          animate: 'FLOW', reseed: 'RESEED', hint: 'click to rethrow the tiles' },
+  };
+  const btn = document.getElementById('lang');
+
+  function initialLang() {
+    const q = new URLSearchParams(location.search).get('lang');
+    if (q === 'zh' || q === 'en') return q;
+    try {
+      const saved = localStorage.getItem('webgl-lab.lang');
+      if (saved === 'zh' || saved === 'en') return saved;
+    } catch (e) { /* storage blocked */ }
+    return (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+  }
+
+  let lang = initialLang();
+
+  function apply(l) {
+    lang = l;
+    const d = DICT[l];
+    document.documentElement.lang = l === 'zh' ? 'zh-CN' : 'en';
+    document.querySelectorAll('[data-i18n]').forEach((el) => {
+      const s = d[el.dataset.i18n];
+      if (s == null) return;
+      if (el.dataset.i18nAttr) el.setAttribute(el.dataset.i18nAttr, s);
+      else el.textContent = s;
+    });
+    btn.textContent = l === 'zh' ? 'EN' : '中';
+    btn.title = l === 'zh' ? '切换成英文' : '切换到中文';
+    try { localStorage.setItem('webgl-lab.lang', l); } catch (e) { /* ignore */ }
+  }
+
+  btn.addEventListener('click', () => apply(lang === 'zh' ? 'en' : 'zh'));
+  apply(lang);
+})();
+</script>
+</body>
+</html>

@@ -31,6 +31,7 @@ a single file.
 | **Clouds** | Volumetric raymarching — fBm density, light march | <https://yusiwen.cn/webgl-lab/clouds/> |
 | **Sand** | Falling-sand cellular automaton — 6 materials | <https://yusiwen.cn/webgl-lab/sand/> |
 | **Rigid** | 2D rigid-body physics — SAT + sequential impulses | <https://yusiwen.cn/webgl-lab/rigid/> |
+| **Truchet** | Endless arc loops — tiles that join into closed paths | <https://yusiwen.cn/webgl-lab/truchet/> |
 
 ---
 
@@ -675,6 +676,33 @@ the normal impulse; overlap beyond a slop is removed with a small velocity bias.
   drift, not instability — measure it instead of judging by eye.
 - Stepping the world from a debug hook does not schedule a repaint: call `draw()` yourself before
   taking a screenshot, or you capture the previous frame.
+
+## Truchet (endless arc loops)
+
+[![Truchet](truchet/assets/screenshot.jpg)](truchet/index.html)
+
+Live: **<https://yusiwen.cn/webgl-lab/truchet/>**
+
+![demo](truchet/assets/demo.gif)
+
+Two quarter circles per tile, each centred on a corner with radius = half the tile. A hash per cell
+picks which diagonal pair of corners is used; because every arc starts and ends on the *midpoint of
+a tile edge*, neighbours always line up and the plane becomes one set of closed loops. Three layers
+at different scales, all evaluated procedurally in the fragment shader.
+
+- **The quadrant mask is the whole trick.** An arc centred at `(0,0)` only exists in the quadrant
+  where `d.x > 0 && d.y > 0`, and each of the four corners needs its own sign pair —
+  `sign = (c.x > 0.5 ? -1 : 1, c.y > 0.5 ? -1 : 1)`. Getting that from one axis (as I first wrote)
+  draws half the arcs in the wrong quadrant and the loops stop connecting, which looks like a
+  hashing bug.
+- **The flow is an angle, not a distance.** Arc length is `angle × radius`, so a phase in `atan2`
+  gives dashes that travel along the tube; a phase in linear coordinates just slides a texture.
+- Multiply the uv by `uRes / uRes.y` before tiling, or the arcs turn into ellipses on a non-square
+  canvas.
+- Extra layers want much smaller gains than the first (1.0 / 0.34 / 0.20 here): additive layers
+  saturate to flat white long before the eye reads them as depth.
+- Tonemap with `col / (1 + col·0.85)`; without it the tubes clip and the glow turns into a solid
+  slab of colour (mean brightness 131 vs 92).
 
 ## License
 

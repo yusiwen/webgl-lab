@@ -621,7 +621,8 @@
 
     frames++;
     if (now - fpsT > 500) {
-      el('fps').textContent = Math.round(frames * 1000 / (now - fpsT));
+      const rate = Math.round(frames * 1000 / (now - fpsT));
+      el('fps').textContent = rate < 1 ? '–' : rate;   // 0 fps reads as "broken"
       frames = 0; fpsT = now;
     }
     requestAnimationFrame(loop);
@@ -668,7 +669,7 @@
   seedState();
   clearTrail();
   // let the field fill in before the first paint
-  for (let i = 0; i < 90; i++) advance(0.016);
+  for (let i = 0; i < 160; i++) advance(0.016);   // let the trails build before the first paint
   draw();
   requestAnimationFrame(loop);
 })();

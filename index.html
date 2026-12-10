@@ -283,6 +283,18 @@
     </div>
   </a>
 
+  <a class="card" href="clouds/">
+    <img class="shot" src="clouds/assets/screenshot.jpg" data-i18n="cl.alt" data-i18n-attr="alt"
+         alt="云海截图：低垂的太阳与层积云顶">
+    <div class="body">
+      <div class="head"><h2>Clouds</h2><span class="arrow">→</span></div>
+      <p data-i18n="cl.desc">体积渲染，不是表面渲染：每条视线在云层这块厚板里走 56 步，每步查一次分形噪声的密度，再朝太阳走 5 步问「有多少云挡着」。看到的是沿视线积分的吸收与散射——边缘透光、底部发暗，都是这个积分自己长出来的。</p>
+      <div class="tags">
+        <span class="tag">volumetric</span><span class="tag">fbm noise</span><span class="tag">light marching</span>
+      </div>
+    </div>
+  </a>
+
 </main>
 
 <footer class="mono">
@@ -325,6 +337,8 @@
       'mb.desc': '一个距离估计器加光线步进，分形本身就是几何体，没有网格也没有三角面。每一点要跑八次复数幂迭代才知道离表面多远，整帧都在「猜一步、走一步」。轨道陷阱给表面染色，遮挡项挖出洞穴的深浅。',
       'ck.alt': '无散度流场截图：青色的涡旋与丝状流线',
       'ck.desc': '四万个粒子被一个无散度噪声场推着走。场是「向量势的旋度」，所以永远不会堆积、也不会抽空——只有旋涡。粒子每一帧往拖尾缓冲里滴一点光，缓冲自己慢慢变暗，于是运动被记成了丝。',
+      'cl.alt': '云海截图：低垂的太阳与层积云顶',
+      'cl.desc': '体积渲染，不是表面渲染：每条视线在云层这块厚板里走 56 步，每步查一次分形噪声的密度，再朝太阳走 5 步问「有多少云挡着」。看到的是沿视线积分的吸收与散射——边缘透光、底部发暗，都是这个积分自己长出来的。',
       'footer.license': 'MIT · 代码与说明：',
       'footer.new': '新玩具 = 新目录 + 一个 index.html',
     },
@@ -358,6 +372,8 @@
       'mb.desc': 'A distance estimator plus a marching loop: the fractal is the geometry, no mesh, no triangles. Each point needs eight complex-power iterations before we know how far the surface is, so the whole frame is guess-and-step. An orbit trap colours the surface and an occlusion term digs the craters.',
       'ck.alt': 'Screenshot of the curl field: teal vortices and silky streamlines',
       'ck.desc': 'Forty thousand particles pushed around by a divergence-free noise field. The field is the curl of a vector potential, so it never piles up and never drains — only swirls. Every frame the particles drop a little light into a trail buffer that fades on its own, which is how motion gets recorded as silk.',
+      'cl.alt': 'Screenshot of a cloud sea with a low sun',
+      'cl.desc': 'Volumetrics, not surfaces: every ray takes 56 steps through a slab of fog, sampling fractal noise for density, then five more steps toward the sun to ask how much cloud is in the way. What you see is Beer-Lambert absorption integrated along the ray — bright edges and dark undersides are what the integral does on its own.',
       'footer.license': 'MIT · code and notes: ',
       'footer.new': 'a new toy = a new folder with one index.html',
     },

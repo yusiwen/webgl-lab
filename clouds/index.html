@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Clouds — 体积光散射</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230a1018'/%3E%3Cellipse cx='16' cy='19' rx='11' ry='6' fill='%23cfe0ee'/%3E%3Cellipse cx='12' cy='16' rx='6' ry='4.5' fill='%23e8f1fa'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #070b12;
+    --panel-bg: rgba(16, 22, 32, .60);
+    --panel-line: rgba(190, 215, 240, .16);
+    --text: #e6eef7;
+    --dim: #7d8fa3;
+    --accent: #bcd8f2;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; }
+  body {
+    font: 12px/1.45 -apple-system, "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+    color: var(--text); -webkit-font-smoothing: antialiased; touch-action: none;
+  }
+  #c { display: block; width: 100vw; height: 100vh; touch-action: none; cursor: grab; }
+  #c:active { cursor: grabbing; }
+
+  #back {
+    position: fixed; top: 14px; left: 16px; z-index: 6;
+    font-size: 10px; letter-spacing: .14em; text-transform: uppercase;
+    color: rgba(230, 238, 247, .40); text-decoration: none; transition: color .15s;
+  }
+  #back:hover { color: rgba(230, 238, 247, .92); }
+
+  #lang {
+    position: fixed; top: 12px; left: 62px; z-index: 6;
+    font: inherit; font-size: 9.5px; letter-spacing: .12em; text-transform: uppercase;
+    color: rgba(230, 238, 247, .42); background: transparent; cursor: pointer;
+    border: 1px solid rgba(230, 238, 247, .16); border-radius: 999px; padding: 2px 7px;
+    transition: color .15s, border-color .15s;
+  }
+  #lang:hover { color: rgba(230, 238, 247, .95); border-color: rgba(230, 238, 247, .45); }
+
+  #panel {
+    position: fixed; top: 16px; right: 16px; width: 232px;
+    background: var(--panel-bg); border: 1px solid var(--panel-line); border-radius: 14px;
+    padding: 14px 14px 12px;
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    box-shadow: 0 18px 50px rgba(0, 0, 0, .5);
+    transition: transform .28s cubic-bezier(.4, 0, .2, 1), opacity .28s;
+    user-select: none;
+  }
+  #panel.collapsed { transform: translateX(calc(100% + 24px)); opacity: 0; pointer-events: none; }
+
+  .row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .label { color: var(--dim); letter-spacing: .1em; text-transform: uppercase; font-size: 9px; }
+  .val { color: var(--accent); font-variant-numeric: tabular-nums; font-size: 10px; }
+
+  #palettes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin: 2px 0 12px; }
+  .sw { height: 16px; border-radius: 4px; cursor: pointer; border: 1px solid rgba(255,255,255,.08); opacity: .5; transition: opacity .15s, transform .15s; }
+  .sw:hover { opacity: .8; }
+  .sw.on { opacity: 1; transform: scale(1.05); box-shadow: 0 0 0 1px var(--accent); }
+
+  input[type=range] {
+    -webkit-appearance: none; appearance: none; width: 100%; height: 2px; margin: 4px 0 10px;
+    background: rgba(190, 215, 240, .22); border-radius: 2px; outline: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 11px; height: 11px; border-radius: 50%;
+    background: var(--accent); box-shadow: 0 0 8px rgba(188, 216, 242, .7); cursor: pointer;
+  }
+  input[type=range]::-moz-range-thumb {
+    width: 11px; height: 11px; border: 0; border-radius: 50%; background: var(--accent);
+  }
+
+  #buttons { display: flex; gap: 5px; margin-top: 4px; }
+  .btn {
+    flex: 1; padding: 6px 0; text-align: center; cursor: pointer; font-size: 10px;
+    letter-spacing: .1em; color: var(--text); border: 1px solid var(--panel-line); border-radius: 7px;
+    transition: background .15s, border-color .15s;
+  }
+  .btn:hover { background: rgba(188, 216, 242, .12); border-color: rgba(188, 216, 242, .4); }
+  .btn.on { color: #08111c; background: var(--accent); border-color: var(--accent); font-weight: 600; }
+
+  #toggle {
+    position: fixed; top: 16px; right: 16px; width: 30px; height: 30px; z-index: 5;
+    display: grid; place-items: center; cursor: pointer; color: var(--dim);
+    border: 1px solid transparent; border-radius: 8px;
+    transition: transform .28s cubic-bezier(.4,0,.2,1), color .15s;
+  }
+  #toggle:hover { color: var(--text); border-color: var(--panel-line); }
+  #panel:not(.collapsed) ~ #toggle { transform: translateX(-242px); }
+
+  #hud {
+    position: fixed; left: 16px; bottom: 14px; pointer-events: none;
+    color: var(--dim); letter-spacing: .06em; text-transform: uppercase; font-size: 10px;
+  }
+  #hud b { color: var(--text); font-weight: 500; }
+
+  #err {
+    position: fixed; inset: 0; display: none; place-content: center; padding: 40px;
+    background: rgba(7, 11, 18, .94); color: #ff9a9a; white-space: pre-wrap; z-index: 20;
+    font-size: 12px; line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+<a id="back" href="../">← lab</a>
+<button id="lang" type="button">EN</button>
+<canvas id="c"></canvas>
+
+<div id="panel">
+  <div class="row"><span class="label" data-i18n="palette">palette</span><span class="val" id="pname">DAWN</span></div>
+  <div id="palettes"></div>
+
+  <div class="row"><span class="label" data-i18n="cover">coverage</span><span class="val" id="vcover"></span></div>
+  <input type="range" id="cover" min="0.30" max="0.92" step="0.01" value="0.62">
+
+  <div class="row"><span class="label" data-i18n="density">density</span><span class="val" id="vdensity"></span></div>
+  <input type="range" id="density" min="0.4" max="3.2" step="0.05" value="1.45">
+
+  <div class="row"><span class="label" data-i18n="sun">sun height</span><span class="val" id="vsun"></span></div>
+  <input type="range" id="sun" min="-0.15" max="0.9" step="0.01" value="0.18">
+
+  <div class="row"><span class="label" data-i18n="wind">wind</span><span class="val" id="vwind"></span></div>
+  <input type="range" id="wind" min="0" max="2.5" step="0.05" value="0.55">
+
+  <div class="row"><span class="label" data-i18n="detail">detail</span><span class="val" id="vres"></span></div>
+  <input type="range" id="res" min="0.3" max="0.75" step="0.05" value="0.5">
+
+  <div id="buttons">
+    <div class="btn on" id="drift" data-i18n="drift">DRIFT</div>
+    <div class="btn" id="reset" data-i18n="reset">RESET</div>
+  </div>
+</div>
+
+<div id="toggle">☰</div>
+<div id="hud"><b>CLOUDS</b> · <span id="info">–</span> · <span id="fps">–</span> fps · <span data-i18n="hint">drag to look around</span></div>
+<div id="err"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const cvs = document.getElementById('c');
+  const errBox = document.getElementById('err');
+  const fail = (m) => { errBox.style.display = 'grid'; errBox.textContent = m; throw new Error(m); };
+
+  const gl = cvs.getContext('webgl2', { alpha: false, depth: false, stencil: false, antialias: false,
+                                       powerPreference: 'high-performance', preserveDrawingBuffer: true });
+  if (!gl) fail('这个浏览器没有 WebGL2。');
+
+  const P = {
+    cover: 0.62, density: 1.45, sun: 0.18, wind: 0.55, res: 0.5,
+    drift: true, palette: 0,
+  };
+
+  // yaw/pitch of the view, and how high the camera sits above the cloud slab
+  const cam = { yaw: 0.35, pitch: -0.26, height: 1.34, fov: 1.22 };
+
+  const PALETTES = [
+    { name: 'DAWN',  sun: [1.00, 0.72, 0.46], sky1: [0.32, 0.42, 0.62], sky2: [0.09, 0.12, 0.22], amb: [0.30, 0.34, 0.45] },
+    { name: 'NOON',  sun: [1.00, 0.96, 0.88], sky1: [0.48, 0.66, 0.92], sky2: [0.16, 0.28, 0.50], amb: [0.42, 0.52, 0.72] },
+    { name: 'DUSK',  sun: [1.00, 0.42, 0.24], sky1: [0.42, 0.24, 0.42], sky2: [0.06, 0.06, 0.16], amb: [0.30, 0.20, 0.30] },
+    { name: 'STORM', sun: [0.72, 0.76, 0.82], sky1: [0.22, 0.24, 0.27], sky2: [0.04, 0.05, 0.07], amb: [0.20, 0.22, 0.26] },
+  ];
+
+  // ---- shaders -----------------------------------------------------------------
+  const VS_QUAD = `#version 300 es
+  precision highp float;
+  out vec2 vUv;
+  void main() {
+    vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+    vUv = p;
+    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+  }`;
+
+  const FS = `#version 300 es
+  precision highp float;
+  in vec2 vUv;
+  uniform vec2 uRes;
+  uniform float uTime, uCover, uDensity, uSunH, uWind, uFov;
+  uniform vec3 uCamPos, uCamDir, uCamRight, uCamUp;
+  uniform vec3 uSunColor, uSky1, uSky2, uAmb;
+  out vec4 o;
+
+  // ---- value noise ------------------------------------------------------------
+  float hash(vec3 p) {
+    p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
+    p *= 17.0;
+    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+  }
+
+  float vnoise(vec3 x) {
+    vec3 i = floor(x);
+    vec3 f = fract(x);
+    f = f * f * (3.0 - 2.0 * f);            // smoothstep interpolation
+    return mix(mix(mix(hash(i + vec3(0,0,0)), hash(i + vec3(1,0,0)), f.x),
+                   mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+               mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x),
+                   mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z);
+  }
+
+  // fbm with a wind offset; four octaves is the point where detail stops paying
+  float fbm(vec3 p) {
+    float a = 0.5, s = 0.0;
+    for (int i = 0; i < 4; i++) {
+      s += a * vnoise(p);
+      p = p * 2.03 + vec3(11.3, 7.7, 5.1);
+      a *= 0.5;
+    }
+    return s;
+  }
+
+  // cloud density at a point: a slab between y=0 and y=1, shaped by the fbm
+  float density(vec3 p) {
+    if (p.y < 0.0 || p.y > 1.0) return 0.0;
+    vec3 q = p * vec3(1.7, 1.7, 1.7) + vec3(uTime * uWind * 0.05, 0.0, 0.0);
+    float base = fbm(q * 1.7);
+    // an erosion pass: high-frequency noise carves the edges, which is what makes
+    // cumulus look like cumulus instead of like cotton wool
+    float detail = fbm(q * 6.0 + 3.7) * 0.30;
+    float d = (base - detail) * 2.1 - (1.0 - uCover) * 1.6;
+    // soft vertical profile: fat in the middle, thin at the slab boundaries
+    d *= smoothstep(0.0, 0.16, p.y) * smoothstep(1.0, 0.84, p.y);
+    return clamp(d, 0.0, 1.0) * uDensity;
+  }
+
+  float hg(float c, float g) {
+    float g2 = g * g;
+    return (1.0 - g2) / (4.0 * 3.14159 * pow(1.0 + g2 - 2.0 * g * c, 1.5));
+  }
+
+  void main() {
+    vec2 uv = (vUv * 2.0 - 1.0) * vec2(uRes.x / uRes.y, 1.0);
+    vec3 rd = normalize(uCamDir * uFov + uCamRight * uv.x + uCamUp * uv.y);
+    vec3 ro = uCamPos;
+
+    vec3 sunDir = normalize(vec3(0.55, uSunH, 0.62));
+    float cosT = dot(rd, sunDir);
+    float phase = mix(hg(cosT, 0.62), hg(cosT, -0.22), 0.35);
+
+    // sky gradient behind everything
+    float h = clamp(rd.y * 0.5 + 0.5, 0.0, 1.0);
+    vec3 sky = mix(uSky2, uSky1, pow(h, 1.4));
+    sky += uSunColor * pow(max(cosT, 0.0), 900.0) * 1.6;          // the sun itself
+    sky += uSunColor * pow(max(cosT, 0.0), 10.0) * 0.14;
+
+    // ray vs the cloud slab: y in [0,1]
+    float t0, t1;
+    if (abs(rd.y) < 1e-4) {
+      if (ro.y < 0.0 || ro.y > 1.0) { o = vec4(sky, 1.0); return; }
+      t0 = 0.0; t1 = 60.0;
+    } else {
+      float ta = (0.0 - ro.y) / rd.y;
+      float tb = (1.0 - ro.y) / rd.y;
+      t0 = min(ta, tb); t1 = max(ta, tb);
+    }
+    t0 = max(t0, 0.0);
+    if (t1 <= t0) { o = vec4(sky, 1.0); return; }
+    // grazing rays run for ever along the slab and pile up into a bright seam at
+    // the horizon; cap how much of the ray we integrate
+    t1 = min(t1, t0 + 9.0);
+
+    const int STEPS = 56;
+    // jitter the first sample: banding along the ray is the classic volumetric tell
+    float jitter = hash(vec3(vUv * uRes, uTime));
+    float dt = (t1 - t0) / float(STEPS);
+
+    vec3 col = vec3(0.0);
+    float trans = 1.0;
+    float t = t0 + dt * jitter;
+
+    for (int i = 0; i < STEPS; i++) {
+      vec3 p = ro + rd * t;
+      float d = density(p);
+      if (d > 0.001) {
+        // march toward the sun: how much cloud is between this point and the light
+        float shadow = 0.0;
+        float ls = 0.06;
+        vec3 lp = p;
+        for (int j = 0; j < 5; j++) {
+          lp += sunDir * ls;
+          shadow += density(lp) * ls;
+          ls *= 2.0;
+        }
+        float sunT = exp(-shadow * 3.4);
+        // beer-lambert absorption along the view ray
+        float att = exp(-d * dt * 5.0);
+        // the phase function is small in absolute terms, so the sun has to be
+        // scaled up until the deck is as bright as daylight; the ambient term
+        // stands in for the multiple scattering that a single march cannot see
+        vec3 lit = uSunColor * sunT * phase * 9.0 + uAmb * (0.45 + 0.55 * p.y) * 1.1;
+        col += trans * lit * d * dt * 3.2;
+        trans *= att;
+        if (trans < 0.015) break;
+      }
+      t += dt;
+      if (t > t1) break;
+    }
+
+    // aerial perspective: distant cloud washes out toward the sky. Without it the
+    // far deck reads as one flat white plateau
+    float haze = 1.0 - exp(-t0 * 0.042);
+    col = mix(col, sky * (1.0 - trans) * 1.15, haze) + sky * trans;
+    // tone map + a touch of gamma
+    col = col / (1.0 + col * 0.42);
+    col = pow(clamp(col, 0.0, 1.0), vec3(0.92));
+    vec2 q = vUv - 0.5;
+    col *= 1.0 - dot(q, q) * 0.30;
+    o = vec4(col, 1.0);
+  }`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) fail('shader:\n' + gl.getShaderInfoLog(s));
+    return s;
+  }
+  const prog = (() => {
+    const p = gl.createProgram();
+    gl.attachShader(p, compile(gl.VERTEX_SHADER, VS_QUAD));
+    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, FS));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) fail('link:\n' + gl.getProgramInfoLog(p));
+    const u = {};
+    const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < n; i++) {
+      const info = gl.getActiveUniform(p, i);
+      const name = info.name.replace(/\[0\]$/, '');
+      let loc = gl.getUniformLocation(p, info.name);
+      if (loc === null && info.size > 1) loc = gl.getUniformLocation(p, name + '[0]');
+      u[name] = loc;
+    }
+    return { p, u };
+  })();
+
+  const vao = gl.createVertexArray();
+
+  // render into an FBO below native resolution, then blow it up with one bilinear
+  // tap: volumetric marching is per-pixel expensive and the clouds do not care
+  const target = { t: null, fb: null, w: 0, h: 0 };
+  function ensureTarget(w, h) {
+    if (target.w === w && target.h === h) return;
+    if (target.t) { gl.deleteTexture(target.t); gl.deleteFramebuffer(target.fb); }
+    target.t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, target.t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    target.fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target.t, 0);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) fail('帧缓冲不完整');
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    target.w = w; target.h = h;
+  }
+
+  const fsProg = (() => {
+    const p = gl.createProgram();
+    gl.attachShader(p, compile(gl.VERTEX_SHADER, VS_QUAD));
+    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, `#version 300 es
+      precision highp float;
+      in vec2 vUv;
+      uniform sampler2D uTex;
+      out vec4 o;
+      void main() { o = vec4(texture(uTex, vUv).rgb, 1.0); }`));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) fail('link:\n' + gl.getProgramInfoLog(p));
+    return { p, u: { uTex: gl.getUniformLocation(p, 'uTex') } };
+  })();
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const w = Math.floor(innerWidth * dpr), h = Math.floor(innerHeight * dpr);
+    if (cvs.width !== w || cvs.height !== h) { cvs.width = w; cvs.height = h; }
+  }
+  addEventListener('resize', resize, { passive: true });
+
+  let time = 0;
+
+  function draw() {
+    const rw = Math.max(80, Math.floor(cvs.width * P.res));
+    const rh = Math.max(60, Math.floor(cvs.height * P.res));
+    ensureTarget(rw, rh);
+
+    const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+    const dir = [Math.sin(cam.yaw) * cp, sp, Math.cos(cam.yaw) * cp];
+    const right = [Math.cos(cam.yaw), 0, -Math.sin(cam.yaw)];
+    // up = dir × right, not right × dir: the other order points it at the floor
+    // and the whole image is rendered upside down
+    const up = [
+      dir[1] * right[2] - dir[2] * right[1],
+      dir[2] * right[0] - dir[0] * right[2],
+      dir[0] * right[1] - dir[1] * right[0],
+    ];
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.fb);
+    gl.viewport(0, 0, rw, rh);
+    gl.useProgram(prog.p);
+    gl.uniform2f(prog.u.uRes, rw, rh);
+    gl.uniform1f(prog.u.uTime, time);
+    gl.uniform1f(prog.u.uCover, P.cover);
+    gl.uniform1f(prog.u.uDensity, P.density);
+    gl.uniform1f(prog.u.uSunH, P.sun);
+    gl.uniform1f(prog.u.uWind, P.wind);
+    gl.uniform1f(prog.u.uFov, cam.fov);
+    gl.uniform3f(prog.u.uCamPos, 0, cam.height, -2.0);
+    gl.uniform3f(prog.u.uCamDir, dir[0], dir[1], dir[2]);
+    gl.uniform3f(prog.u.uCamRight, right[0], right[1], right[2]);
+    gl.uniform3f(prog.u.uCamUp, up[0], up[1], up[2]);
+    const pal = PALETTES[P.palette];
+    gl.uniform3fv(prog.u.uSunColor, pal.sun);
+    gl.uniform3fv(prog.u.uSky1, pal.sky1);
+    gl.uniform3fv(prog.u.uSky2, pal.sky2);
+    gl.uniform3fv(prog.u.uAmb, pal.amb);
+    gl.bindVertexArray(vao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, cvs.width, cvs.height);
+    gl.useProgram(fsProg.p);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, target.t);
+    gl.uniform1i(fsProg.u.uTex, 0);
+    gl.bindVertexArray(vao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  // ---- input -------------------------------------------------------------------
+  let dragging = false, lastX = 0, lastY = 0;
+  cvs.addEventListener('pointerdown', (e) => {
+    try { cvs.setPointerCapture(e.pointerId); } catch (err) { /* synthetic pointer */ }
+    dragging = true; lastX = e.clientX; lastY = e.clientY;
+  });
+  cvs.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    cam.yaw -= (e.clientX - lastX) * 0.006;
+    cam.pitch = Math.max(-1.1, Math.min(1.1, cam.pitch + (e.clientY - lastY) * 0.005));
+    lastX = e.clientX; lastY = e.clientY;
+  });
+  const stop = () => { dragging = false; };
+  cvs.addEventListener('pointerup', stop);
+  cvs.addEventListener('pointercancel', stop);
+  cvs.addEventListener('pointerleave', stop);
+
+  cvs.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    cam.fov = Math.min(2.6, Math.max(0.7, cam.fov * Math.exp(e.deltaY * 0.0011)));
+    el('info').textContent = 'fov ' + cam.fov.toFixed(2);
+  }, { passive: false });
+
+  // ---- UI ----------------------------------------------------------------------
+  const el = (id) => document.getElementById(id);
+
+  const palWrap = el('palettes');
+  PALETTES.forEach((p, i) => {
+    const d = document.createElement('div');
+    d.className = 'sw' + (i === 0 ? ' on' : '');
+    const rgb = (c) => `rgb(${c.map((v) => Math.round(Math.min(1, v) * 255)).join(',')})`;
+    d.style.background = `linear-gradient(90deg, ${rgb(p.sky1)}, ${rgb(p.sun)})`;
+    d.onclick = () => {
+      P.palette = i;
+      [...palWrap.children].forEach((c, j) => c.classList.toggle('on', j === i));
+      el('pname').textContent = p.name;
+    };
+    palWrap.appendChild(d);
+  });
+
+  function sync() {
+    el('vcover').textContent = P.cover.toFixed(2);
+    el('vdensity').textContent = P.density.toFixed(2);
+    el('vsun').textContent = P.sun.toFixed(2);
+    el('vwind').textContent = P.wind.toFixed(2);
+    el('vres').textContent = Math.round(P.res * 100) + '%';
+  }
+
+  el('cover').oninput = (e) => { P.cover = +e.target.value; sync(); };
+  el('density').oninput = (e) => { P.density = +e.target.value; sync(); };
+  el('sun').oninput = (e) => { P.sun = +e.target.value; sync(); };
+  el('wind').oninput = (e) => { P.wind = +e.target.value; sync(); };
+  el('res').oninput = (e) => { P.res = +e.target.value; sync(); };
+  el('drift').onclick = () => { P.drift = !P.drift; el('drift').classList.toggle('on', P.drift); };
+  el('reset').onclick = () => {
+    cam.yaw = 0.35; cam.pitch = -0.26; cam.height = 1.34; cam.fov = 1.22;
+    el('info').textContent = 'fov 1.22';
+  };
+
+  const panel = el('panel');
+  el('toggle').onclick = () => panel.classList.toggle('collapsed');
+
+  // ---- loop --------------------------------------------------------------------
+  let last = performance.now(), frames = 0, fpsT = performance.now();
+
+  function loop(now) {
+    resize();
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    if (P.drift) time += dt;
+    else time += dt * 0.0;
+    if (P.drift) cam.yaw += dt * 0.014;
+    draw();
+
+    frames++;
+    if (now - fpsT > 500) {
+      const rate = Math.round(frames * 1000 / (now - fpsT));
+      el('fps').textContent = rate < 1 ? '–' : rate;
+      frames = 0; fpsT = now;
+    }
+    requestAnimationFrame(loop);
+  }
+
+  el('info').textContent = 'fov ' + cam.fov.toFixed(2);
+
+  window.__cl = {
+    P, cam, draw,
+    set(p) { Object.assign(P, p); Object.assign(cam, p); sync(); },
+    advance(n, dt) { for (let i = 0; i < (n || 1); i++) time += (dt || 0.016); draw(); },
+    stats() {
+      draw();
+      const w = 160, h = 100;
+      const px = new Uint8Array(w * h * 4);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.readPixels((cvs.width - w) >> 1, (cvs.height - h) >> 1, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      let sum = 0, mx = 0, lit = 0;
+      for (let i = 0; i < w * h; i++) {
+        const v = (px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2]) / 3;
+        sum += v; if (v > mx) mx = v; if (v > 60) lit++;
+      }
+      return { mean: +(sum / (w * h)).toFixed(1), max: mx, litPct: +(lit / (w * h) * 100).toFixed(1) };
+    },
+    // is a single pixel column actually accumulating cloud, or is it all sky?
+    probe(u, v) {
+      draw();
+      const px = new Uint8Array(4);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.readPixels(Math.floor(cvs.width * (u === undefined ? 0.5 : u)),
+                    Math.floor(cvs.height * (v === undefined ? 0.5 : v)),
+                    1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      return [px[0], px[1], px[2]];
+    },
+  };
+
+  resize();
+  sync();
+  draw();
+  requestAnimationFrame(loop);
+})();
+</script>
+
+<script>
+/* ---- zh/en toggle (inline so the demo stays a single file) ------------------ */
+(() => {
+  const DICT = {
+    zh: { palette: '调色板', cover: '云量', density: '浓度', sun: '太阳高度', wind: '风',
+          detail: '细节', drift: '漂移', reset: '复位', hint: '拖动环视' },
+    en: { palette: 'palette', cover: 'coverage', density: 'density', sun: 'sun height', wind: 'wind',
+          detail: 'detail', drift: 'DRIFT', reset: 'RESET', hint: 'drag to look around' },
+  };
+  const btn = document.getElementById('lang');
+
+  function initialLang() {
+    const q = new URLSearchParams(location.search).get('lang');
+    if (q === 'zh' || q === 'en') return q;
+    try {
+      const saved = localStorage.getItem('webgl-lab.lang');
+      if (saved === 'zh' || saved === 'en') return saved;
+    } catch (e) { /* storage blocked */ }
+    return (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+  }
+
+  let lang = initialLang();
+
+  function apply(l) {
+    lang = l;
+    const d = DICT[l];
+    document.documentElement.lang = l === 'zh' ? 'zh-CN' : 'en';
+    document.querySelectorAll('[data-i18n]').forEach((el) => {
+      const s = d[el.dataset.i18n];
+      if (s == null) return;
+      if (el.dataset.i18nAttr) el.setAttribute(el.dataset.i18nAttr, s);
+      else el.textContent = s;
+    });
+    btn.textContent = l === 'zh' ? 'EN' : '中';
+    btn.title = l === 'zh' ? '切换成英文' : '切换到中文';
+    try { localStorage.setItem('webgl-lab.lang', l); } catch (e) { /* ignore */ }
+  }
+
+  btn.addEventListener('click', () => apply(lang === 'zh' ? 'en' : 'zh'));
+  apply(lang);
+})();
+</script>
+</body>
+</html>

@@ -28,6 +28,7 @@ a single file.
 | **Ripple** | 2D wave equation — ping-pong floats, refraction | <https://yusiwen.cn/webgl-lab/ripple/> |
 | **Mandelbulb** | 3D fractal — distance estimator + orbit traps | <https://yusiwen.cn/webgl-lab/bulb/> |
 | **Curl** | Divergence-free flow field + accumulative trails | <https://yusiwen.cn/webgl-lab/curl/> |
+| **Clouds** | Volumetric raymarching — fBm density, light march | <https://yusiwen.cn/webgl-lab/clouds/> |
 
 ---
 
@@ -578,6 +579,39 @@ additively; the trail is what makes motion visible as silk rather than as dots.
   trivial. Measure frame rate with `requestAnimationFrame`, not with `performance.now()` around
   the GL calls: the calls only queue, and `gl.finish()` does not block here, so both report ~0 ms
   while the real rate is whatever the compositor gives you.
+
+## Clouds (volumetric raymarching)
+
+[![Clouds](clouds/assets/screenshot.jpg)](clouds/index.html)
+
+Live: **<https://yusiwen.cn/webgl-lab/clouds/>**
+
+![demo](clouds/assets/demo.gif)
+
+A slab of fog between y=0 and y=1, density from 4-octave value-noise fBm with an erosion pass at
+higher frequency. Each ray takes 56 jittered steps; at every step with density it marches 5 more
+toward the sun to accumulate shadow, then adds `sun·T·phase` and multiplies transmittance by
+`exp(-d·dt·k)`. Everything the eye reads as "a cloud" — bright edges, dark bases, silver lining —
+comes out of that integral.
+
+- **`up = dir × right`, not `right × dir`.** The wrong order points the camera's up vector at the
+  floor and renders the entire scene upside down, which looks exactly like "the cloud slab is
+  above the camera" and sends you tuning density for an hour. Print the basis vectors.
+- **Remap the density against something measurable.** `base - detail - (1 - cover)` with `base` ≈ 0.5
+  and `detail` ≈ 0.17 leaves `d ≈ -0.05` almost everywhere: the slab renders as an empty sky with
+  one bright seam. Scale the difference up and the thresholds down before adding knobs.
+- **The phase function is tiny in absolute terms.** Henyey-Greenstein at 0.62 is ~0.05; a physically
+  scaled sun gives a nearly black sky. Multiply the sun term by ~9 (and the ambient by ~1) until the
+  deck is daylight-bright — this is a look, not a radiometric simulation.
+- **Grazing rays pile up at the horizon.** Along the slab they integrate for ever and leave a bright
+  sparkly seam. Cap the integrated distance (`t1 = min(t1, t0 + 9)`) instead of fighting it with
+  damping.
+- **Aerial perspective is one line**: `haze = 1 - exp(-t0·k)` and mix the cloud colour toward the sky
+  by it. Without it the far deck is a flat white plateau.
+- Keep the camera outside the slab — from inside, the top and bottom planes cut the frame with a
+  hard line that no amount of noise hides.
+- 56 steps × (1 + 5) density lookups at 50 % resolution is the sweet spot; the FBO/upscale trick
+  from the Mandelbulb applies unchanged.
 
 ## License
 

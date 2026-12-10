@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Curl — 无散度流场</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23060910'/%3E%3Cpath d='M4 20c6-10 18-10 24 0' fill='none' stroke='%239be8c8' stroke-width='2.2' stroke-linecap='round'/%3E%3Cpath d='M6 26c5-7 15-7 20 0' fill='none' stroke='%2349c8a0' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #04070d;
+    --panel-bg: rgba(10, 20, 22, .60);
+    --panel-line: rgba(150, 235, 205, .16);
+    --text: #dff2ea;
+    --dim: #6f8a83;
+    --accent: #9be8c8;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; }
+  body {
+    font: 12px/1.45 -apple-system, "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+    color: var(--text); -webkit-font-smoothing: antialiased; touch-action: none;
+  }
+  #c { display: block; width: 100vw; height: 100vh; touch-action: none; cursor: crosshair; }
+
+  #back {
+    position: fixed; top: 14px; left: 16px; z-index: 6;
+    font-size: 10px; letter-spacing: .14em; text-transform: uppercase;
+    color: rgba(223, 242, 234, .40); text-decoration: none; transition: color .15s;
+  }
+  #back:hover { color: rgba(223, 242, 234, .92); }
+
+  #lang {
+    position: fixed; top: 12px; left: 62px; z-index: 6;
+    font: inherit; font-size: 9.5px; letter-spacing: .12em; text-transform: uppercase;
+    color: rgba(223, 242, 234, .42); background: transparent; cursor: pointer;
+    border: 1px solid rgba(223, 242, 234, .16); border-radius: 999px; padding: 2px 7px;
+    transition: color .15s, border-color .15s;
+  }
+  #lang:hover { color: rgba(223, 242, 234, .95); border-color: rgba(223, 242, 234, .45); }
+
+  #panel {
+    position: fixed; top: 16px; right: 16px; width: 228px;
+    background: var(--panel-bg); border: 1px solid var(--panel-line); border-radius: 14px;
+    padding: 14px 14px 12px;
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    box-shadow: 0 18px 50px rgba(0, 0, 0, .5);
+    transition: transform .28s cubic-bezier(.4, 0, .2, 1), opacity .28s;
+    user-select: none;
+  }
+  #panel.collapsed { transform: translateX(calc(100% + 24px)); opacity: 0; pointer-events: none; }
+
+  .row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .label { color: var(--dim); letter-spacing: .1em; text-transform: uppercase; font-size: 9px; }
+  .val { color: var(--accent); font-variant-numeric: tabular-nums; font-size: 10px; }
+
+  #palettes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin: 2px 0 12px; }
+  .sw { height: 16px; border-radius: 4px; cursor: pointer; border: 1px solid rgba(255,255,255,.08); opacity: .5; transition: opacity .15s, transform .15s; }
+  .sw:hover { opacity: .8; }
+  .sw.on { opacity: 1; transform: scale(1.05); box-shadow: 0 0 0 1px var(--accent); }
+
+  input[type=range] {
+    -webkit-appearance: none; appearance: none; width: 100%; height: 2px; margin: 4px 0 10px;
+    background: rgba(150, 235, 205, .22); border-radius: 2px; outline: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 11px; height: 11px; border-radius: 50%;
+    background: var(--accent); box-shadow: 0 0 8px rgba(155, 232, 200, .7); cursor: pointer;
+  }
+  input[type=range]::-moz-range-thumb {
+    width: 11px; height: 11px; border: 0; border-radius: 50%; background: var(--accent);
+  }
+
+  #buttons { display: flex; gap: 5px; margin-top: 4px; }
+  .btn {
+    flex: 1; padding: 6px 0; text-align: center; cursor: pointer; font-size: 10px;
+    letter-spacing: .1em; color: var(--text); border: 1px solid var(--panel-line); border-radius: 7px;
+    transition: background .15s, border-color .15s;
+  }
+  .btn:hover { background: rgba(155, 232, 200, .12); border-color: rgba(155, 232, 200, .4); }
+  .btn.on { color: #04100b; background: var(--accent); border-color: var(--accent); font-weight: 600; }
+
+  #toggle {
+    position: fixed; top: 16px; right: 16px; width: 30px; height: 30px; z-index: 5;
+    display: grid; place-items: center; cursor: pointer; color: var(--dim);
+    border: 1px solid transparent; border-radius: 8px;
+    transition: transform .28s cubic-bezier(.4,0,.2,1), color .15s;
+  }
+  #toggle:hover { color: var(--text); border-color: var(--panel-line); }
+  #panel:not(.collapsed) ~ #toggle { transform: translateX(-238px); }
+
+  #hud {
+    position: fixed; left: 16px; bottom: 14px; pointer-events: none;
+    color: var(--dim); letter-spacing: .06em; text-transform: uppercase; font-size: 10px;
+  }
+  #hud b { color: var(--text); font-weight: 500; }
+
+  #err {
+    position: fixed; inset: 0; display: none; place-content: center; padding: 40px;
+    background: rgba(4, 7, 13, .94); color: #ff9a9a; white-space: pre-wrap; z-index: 20;
+    font-size: 12px; line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+<a id="back" href="../">← lab</a>
+<button id="lang" type="button">EN</button>
+<canvas id="c"></canvas>
+
+<div id="panel">
+  <div class="row"><span class="label" data-i18n="palette">palette</span><span class="val" id="pname">MINT</span></div>
+  <div id="palettes"></div>
+
+  <div class="row"><span class="label" data-i18n="force">force</span><span class="val" id="vforce"></span></div>
+  <input type="range" id="force" min="0.2" max="2.6" step="0.05" value="1.15">
+
+  <div class="row"><span class="label" data-i18n="scale">scale</span><span class="val" id="vscale"></span></div>
+  <input type="range" id="scale" min="0.6" max="3.4" step="0.05" value="1.35">
+
+  <div class="row"><span class="label" data-i18n="fade">trail</span><span class="val" id="vfade"></span></div>
+  <input type="range" id="fade" min="0.90" max="0.998" step="0.001" value="0.991">
+
+  <div class="row"><span class="label" data-i18n="life">life</span><span class="val" id="vlife"></span></div>
+  <input type="range" id="life" min="0.3" max="4" step="0.05" value="2.2">
+
+  <div id="buttons">
+    <div class="btn on" id="flow" data-i18n="animate">FLOW</div>
+    <div class="btn" id="clear" data-i18n="clear">CLEAR</div>
+  </div>
+</div>
+
+<div id="toggle">☰</div>
+<div id="hud"><b>CURL</b> · <span id="info">–</span> · <span id="fps">–</span> fps · <span data-i18n="hint">drag to stir the field</span></div>
+<div id="err"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const cvs = document.getElementById('c');
+  const errBox = document.getElementById('err');
+  const fail = (m) => { errBox.style.display = 'grid'; errBox.textContent = m; throw new Error(m); };
+
+  const gl = cvs.getContext('webgl2', { alpha: false, depth: false, stencil: false, antialias: false,
+                                       powerPreference: 'high-performance', preserveDrawingBuffer: true });
+  if (!gl) fail('这个浏览器没有 WebGL2。');
+  if (!gl.getExtension('EXT_color_buffer_float')) fail('这个浏览器不支持浮点渲染目标（EXT_color_buffer_float）。');
+  // additive blending into a 32-bit float target needs its own extension; without
+  // it the splat silently contributes nothing and the trail goes nearly blank
+  const CAN_BLEND32 = !!gl.getExtension('EXT_float_blend');
+  // even with EXT_float_blend present, ANGLE will not accumulate additively into
+  // an RGBA32F target here: the splat lands as a no-op and the trail goes blank.
+  // Half float blends correctly, so that is what we use.
+  const TRAIL_FMT = 'f16';
+  void CAN_BLEND32;
+
+  const P = {
+    force: 1.15, scale: 1.35, fade: 0.991, life: 2.2,
+    animate: true, palette: 0,
+  };
+
+  const NP = 180;              // particle grid: 180² = 32 400 particles
+  const TRAIL_W = 768;         // trail buffer, kept at the canvas aspect
+  let TRAIL = 1024;
+
+  const PALETTES = [
+    { name: 'MINT',  a: [0.45, 0.95, 0.78], b: [0.16, 0.55, 0.72], c: [0.95, 1.00, 0.92] },
+    { name: 'AMBER', a: [1.00, 0.72, 0.32], b: [0.85, 0.26, 0.16], c: [1.00, 0.95, 0.80] },
+    { name: 'VIOLET', a: [0.72, 0.55, 1.00], b: [0.95, 0.35, 0.70], c: [1.00, 0.92, 1.00] },
+    { name: 'GREY',  a: [0.86, 0.90, 0.94], b: [0.40, 0.46, 0.54], c: [1.00, 1.00, 1.00] },
+  ];
+
+  // ---- shaders -----------------------------------------------------------------
+  const VS_QUAD = `#version 300 es
+  precision highp float;
+  out vec2 vUv;
+  void main() {
+    vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+    vUv = p;
+    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+  }`;
+
+  // 3D simplex noise (Ashima / Stefan Gustavson), the engine of the flow field
+  const NOISE = `
+  vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+  vec4 mod289(vec4 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+  vec4 permute(vec4 x) { return mod289(((x * 34.0) + 1.0) * x); }
+  vec4 taylorInvSqrt(vec4 r) { return 1.79284291400159 - 0.85373472095314 * r; }
+
+  float snoise(vec3 v) {
+    const vec2 C = vec2(1.0 / 6.0, 1.0 / 3.0);
+    const vec4 D = vec4(0.0, 0.5, 1.0, 2.0);
+    vec3 i = floor(v + dot(v, C.yyy));
+    vec3 x0 = v - i + dot(i, C.xxx);
+    vec3 g = step(x0.yzx, x0.xyz);
+    vec3 l = 1.0 - g;
+    vec3 i1 = min(g.xyz, l.zxy);
+    vec3 i2 = max(g.xyz, l.zxy);
+    vec3 x1 = x0 - i1 + C.xxx;
+    vec3 x2 = x0 - i2 + C.yyy;
+    vec3 x3 = x0 - D.yyy;
+    i = mod289(i);
+    vec4 p = permute(permute(permute(
+               i.z + vec4(0.0, i1.z, i2.z, 1.0))
+             + i.y + vec4(0.0, i1.y, i2.y, 1.0))
+             + i.x + vec4(0.0, i1.x, i2.x, 1.0));
+    float n_ = 0.142857142857;
+    vec3 ns = n_ * D.wyz - D.xzx;
+    vec4 j = p - 49.0 * floor(p * ns.z * ns.z);
+    vec4 x_ = floor(j * ns.z);
+    vec4 y_ = floor(j - 7.0 * x_);
+    vec4 x = x_ * ns.x + ns.yyyy;
+    vec4 y = y_ * ns.x + ns.yyyy;
+    vec4 h = 1.0 - abs(x) - abs(y);
+    vec4 b0 = vec4(x.xy, y.xy);
+    vec4 b1 = vec4(x.zw, y.zw);
+    vec4 s0 = floor(b0) * 2.0 + 1.0;
+    vec4 s1 = floor(b1) * 2.0 + 1.0;
+    vec4 sh = -step(h, vec4(0.0));
+    vec4 a0 = b0.xzyw + s0.xzyw * sh.xxyy;
+    vec4 a1 = b1.xzyw + s1.xzyw * sh.zzww;
+    vec3 p0 = vec3(a0.xy, h.x);
+    vec3 p1 = vec3(a0.zw, h.y);
+    vec3 p2 = vec3(a1.xy, h.z);
+    vec3 p3 = vec3(a1.zw, h.w);
+    vec4 norm = taylorInvSqrt(vec4(dot(p0,p0), dot(p1,p1), dot(p2,p2), dot(p3,p3)));
+    p0 *= norm.x; p1 *= norm.y; p2 *= norm.z; p3 *= norm.w;
+    vec4 m = max(0.6 - vec4(dot(x0,x0), dot(x1,x1), dot(x2,x2), dot(x3,x3)), 0.0);
+    m = m * m;
+    return 42.0 * dot(m * m, vec4(dot(p0,x0), dot(p1,x1), dot(p2,x2), dot(p3,x3)));
+  }
+
+  // curl of a vector potential: a divergence-free field, so the flow never
+  // piles up (no sources or sinks, only swirls)
+  vec3 curlNoise(vec3 p) {
+    const float e = 0.10;
+    vec3 dx = vec3(e, 0.0, 0.0);
+    vec3 dy = vec3(0.0, e, 0.0);
+    vec3 dz = vec3(0.0, 0.0, e);
+
+    vec3 p_x0 = vec3(snoise(p - dx), snoise(p - dx + 17.1), snoise(p - dx + 31.7));
+    vec3 p_x1 = vec3(snoise(p + dx), snoise(p + dx + 17.1), snoise(p + dx + 31.7));
+    vec3 p_y0 = vec3(snoise(p - dy), snoise(p - dy + 17.1), snoise(p - dy + 31.7));
+    vec3 p_y1 = vec3(snoise(p + dy), snoise(p + dy + 17.1), snoise(p + dy + 31.7));
+    vec3 p_z0 = vec3(snoise(p - dz), snoise(p - dz + 17.1), snoise(p - dz + 31.7));
+    vec3 p_z1 = vec3(snoise(p + dz), snoise(p + dz + 17.1), snoise(p + dz + 31.7));
+
+    float x = (p_y1.z - p_y0.z) - (p_z1.y - p_z0.y);
+    float y = (p_z1.x - p_z0.x) - (p_x1.z - p_x0.z);
+    float z = (p_x1.y - p_x0.y) - (p_y1.x - p_y0.x);
+    return normalize(vec3(x, y, z) / (2.0 * e));
+  }`;
+
+  const FS_STEP = `#version 300 es
+  precision highp float;
+  in vec2 vUv;
+  uniform sampler2D uState;
+  uniform float uDt, uForce, uScale, uLife, uTime, uAnimate, uAspect;
+  uniform vec2 uPointer;
+  uniform float uPointerAmt;
+  out vec4 o;
+  ${NOISE}
+
+  void main() {
+    vec4 s = texture(uState, vUv);
+    vec2 pos = s.xy;
+    float life = s.z;
+
+    // a third dimension that drifts with time makes the field evolve instead of
+    // being a static set of streamlines
+    float t = (uAnimate > 0.5 ? uTime * 0.055 : 0.0);
+    vec3 probe = vec3(pos.x * uAspect, pos.y, t) * uScale;
+
+    vec3 v = curlNoise(probe);
+    vec2 vel = v.xy * uForce * 0.055;
+
+    // the pointer pushes particles around locally
+    vec2 d = pos - uPointer;
+    float r2 = dot(d, d);
+    if (uPointerAmt > 0.001 && r2 < 0.045) {
+      float w = (1.0 - r2 / 0.045);
+      vel += normalize(d + 1e-5) * w * uPointerAmt * 0.09;
+    }
+
+    pos += vel * uDt;
+    life -= uDt / max(0.05, uLife);
+
+    // respawn when the particle dies or leaves the square
+    if (life <= 0.0 || pos.x < 0.0 || pos.x > 1.0 || pos.y < 0.0 || pos.y > 1.0) {
+      float h = fract(sin(dot(vUv + uTime, vec2(12.9898, 78.233))) * 43758.5453);
+      pos = vec2(fract(h * 37.13 + uTime * 0.07), fract(h * 91.71 + uTime * 0.11));
+      life = 0.7 + 0.3 * h;
+    }
+
+    o = vec4(pos, life, s.w + 0.01);
+  }`;
+
+  // the state texture is read as a position field and turned into points
+  const VS_SPLAT = `#version 300 es
+  precision highp float;
+  in vec2 aUv;
+  uniform sampler2D uState;
+  uniform float uPointSize;
+  uniform vec3 uCA, uCB, uCC;
+  out vec3 vColor;
+  out float vAlpha;
+  void main() {
+    vec4 s = texture(uState, aUv);
+    vec2 pos = s.xy * 2.0 - 1.0;
+    gl_Position = vec4(pos, 0.0, 1.0);
+    // fade in as the particle is born, then out as it dies
+    float life = s.z;
+    vAlpha = smoothstep(0.0, 0.25, life) * smoothstep(1.0, 0.55, life);
+    gl_PointSize = uPointSize;
+    // colour by where it is: cheap, and it makes the swirls legible
+    float k = clamp(s.w * 0.30 + 0.10, 0.0, 1.0);
+    vColor = mix(mix(uCB, uCA, k), uCC, k * k * 0.75);
+  }`;
+
+  const FS_SPLAT = `#version 300 es
+  precision highp float;
+  in vec3 vColor;
+  in float vAlpha;
+  out vec4 o;
+  void main() {
+    vec2 d = gl_PointCoord - 0.5;
+    float m = smoothstep(0.5, 0.0, length(d));
+    o = vec4(vColor * vAlpha * m * 0.115, 1.0);
+  }`;
+
+  const FS_FADE = `#version 300 es
+  precision highp float;
+  in vec2 vUv;
+  uniform sampler2D uTex;
+  uniform float uFade;
+  out vec4 o;
+  void main() {
+    o = vec4(texture(uTex, vUv).rgb * uFade, 1.0);
+  }`;
+
+  const FS_SHOW = `#version 300 es
+  precision highp float;
+  in vec2 vUv;
+  uniform sampler2D uTex;
+  uniform vec3 uCA, uCB;
+  out vec4 o;
+  void main() {
+    vec3 c = texture(uTex, vUv).rgb;
+    // filmic-ish knee plus a tint in the dim areas so the smoke is not grey mush
+    vec3 tinted = c * mix(vec3(1.0), uCA * 1.15, 0.35) + uCB * c * c * 0.35;
+    tinted = tinted / (1.0 + tinted * 0.55);
+    tinted = pow(clamp(tinted, 0.0, 1.0), vec3(0.92));
+    vec2 q = vUv - 0.5;
+    tinted *= 1.0 - dot(q, q) * 0.45;
+    o = vec4(tinted, 1.0);
+  }`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) fail('shader:\n' + gl.getShaderInfoLog(s));
+    return s;
+  }
+  function program(vsSrc, fsSrc) {
+    const p = gl.createProgram();
+    gl.attachShader(p, compile(gl.VERTEX_SHADER, vsSrc));
+    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fsSrc));
+    gl.bindAttribLocation(p, 0, 'aUv');     // the linker picks locations arbitrarily otherwise
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) fail('link:\n' + gl.getProgramInfoLog(p));
+    const u = {};
+    const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < n; i++) {
+      const info = gl.getActiveUniform(p, i);
+      const name = info.name.replace(/\[0\]$/, '');
+      let loc = gl.getUniformLocation(p, info.name);
+      if (loc === null && info.size > 1) loc = gl.getUniformLocation(p, name + '[0]');
+      u[name] = loc;
+    }
+    return { p, u };
+  }
+
+  const stepProg = program(VS_QUAD, FS_STEP);
+  const splatProg = program(VS_SPLAT, FS_SPLAT);
+  const fadeProg = program(VS_QUAD, FS_FADE);
+  const showProg = program(VS_QUAD, FS_SHOW);
+
+  // ---- float target helper ------------------------------------------------------
+  function makeTarget(w, h, filter, fmt) {
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    // the trail accumulates and is multiplied by 0.98 every frame; half-float
+    // loses the low bits and the decay turns into visible blocks
+    const internal = fmt === 'f32' ? gl.RGBA32F : gl.RGBA16F;
+    const type = fmt === 'f32' ? gl.FLOAT : gl.HALF_FLOAT;
+    gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, gl.RGBA, type, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) fail('帧缓冲不完整');
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return { t, fb, w, h };
+  }
+
+  let stateA = makeTarget(NP, NP, gl.NEAREST);
+  let stateB = makeTarget(NP, NP, gl.NEAREST);
+  let trailA = makeTarget(TRAIL_W, TRAIL_W, gl.LINEAR, TRAIL_FMT);
+  let trailB = makeTarget(TRAIL_W, TRAIL_W, gl.LINEAR, TRAIL_FMT);
+
+  const quadVao = gl.createVertexArray();
+
+  // particle uv grid: one vertex per particle, all of them points
+  const uvs = new Float32Array(NP * NP * 2);
+  for (let y = 0; y < NP; y++) {
+    for (let x = 0; x < NP; x++) {
+      const i = (y * NP + x) * 2;
+      uvs[i] = (x + 0.5) / NP;
+      uvs[i + 1] = (y + 0.5) / NP;
+    }
+  }
+  const uvBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, uvBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, uvs, gl.STATIC_DRAW);
+  const pointVao = gl.createVertexArray();
+  gl.bindVertexArray(pointVao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, uvBuf);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  gl.bindVertexArray(null);
+
+  function seedState() {
+    const data = new Float32Array(NP * NP * 4);
+    for (let i = 0; i < NP * NP; i++) {
+      data[i * 4] = Math.random();
+      data[i * 4 + 1] = Math.random();
+      data[i * 4 + 2] = Math.random();
+      data[i * 4 + 3] = Math.random();
+    }
+    for (const s of [stateA, stateB]) {
+      gl.bindTexture(gl.TEXTURE_2D, s.t);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, NP, NP, gl.RGBA, gl.FLOAT, data);
+    }
+  }
+
+  // recreate the trail buffers when the canvas aspect changes, so the square
+  // particle field is never stretched into an ellipse
+  let trailAspect = 1;
+  function ensureTrail(aspect) {
+    const h = Math.max(256, Math.round(TRAIL_W / aspect));
+    if (Math.abs(h - trailA.h) < 4) return;
+    for (const t of [trailA, trailB]) { gl.deleteTexture(t.t); gl.deleteFramebuffer(t.fb); }
+    trailA = makeTarget(TRAIL_W, h, gl.LINEAR, TRAIL_FMT);
+    trailB = makeTarget(TRAIL_W, h, gl.LINEAR, TRAIL_FMT);
+    trailAspect = aspect;
+    clearTrail();
+  }
+
+  function clearTrail() {
+    for (const t of [trailA, trailB]) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb);
+      gl.viewport(0, 0, t.w, t.h);
+      gl.clearColor(0, 0, 0, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  // ---- resize ------------------------------------------------------------------
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+    const w = Math.floor(innerWidth * dpr), h = Math.floor(innerHeight * dpr);
+    if (cvs.width !== w || cvs.height !== h) { cvs.width = w; cvs.height = h; }
+  }
+  addEventListener('resize', resize, { passive: true });
+
+  // ---- frame -------------------------------------------------------------------
+  let time = 0;
+  const pointer = { x: 0.5, y: 0.5, amt: 0 };
+
+  function advance(dt) {
+    time += dt;
+
+    // 1. advect the particles
+    gl.bindFramebuffer(gl.FRAMEBUFFER, stateB.fb);
+    gl.viewport(0, 0, NP, NP);
+    gl.useProgram(stepProg.p);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, stateA.t);
+    gl.uniform1i(stepProg.u.uState, 0);
+    gl.uniform1f(stepProg.u.uDt, dt);
+    gl.uniform1f(stepProg.u.uForce, P.force);
+    gl.uniform1f(stepProg.u.uScale, P.scale);
+    gl.uniform1f(stepProg.u.uLife, P.life);
+    gl.uniform1f(stepProg.u.uTime, time);
+    gl.uniform1f(stepProg.u.uAnimate, P.animate ? 1 : 0);
+    gl.uniform1f(stepProg.u.uAspect, cvs.width / cvs.height);
+    gl.uniform2f(stepProg.u.uPointer, pointer.x, pointer.y);
+    gl.uniform1f(stepProg.u.uPointerAmt, pointer.amt);
+    gl.bindVertexArray(quadVao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const tmp = stateA; stateA = stateB; stateB = tmp;
+
+    // 2. fade the trail and add this frame's particles into the fresh buffer
+    gl.bindFramebuffer(gl.FRAMEBUFFER, trailB.fb);
+    gl.viewport(0, 0, trailB.w, trailB.h);
+    gl.useProgram(fadeProg.p);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, trailA.t);
+    gl.uniform1i(fadeProg.u.uTex, 0);
+    gl.uniform1f(fadeProg.u.uFade, Math.pow(P.fade, dt * 60));
+    gl.bindVertexArray(quadVao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.useProgram(splatProg.p);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, stateA.t);
+    gl.uniform1i(splatProg.u.uState, 0);
+    const pal = PALETTES[P.palette];
+    gl.uniform3fv(splatProg.u.uCA, pal.a);
+    gl.uniform3fv(splatProg.u.uCB, pal.b);
+    gl.uniform3fv(splatProg.u.uCC, pal.c);
+    // point size in device pixels, scaled so the trail thickness matches the buffer
+    gl.uniform1f(splatProg.u.uPointSize, Math.max(1.0, trailB.h / 270));
+    gl.bindVertexArray(pointVao);
+    gl.drawArrays(gl.POINTS, 0, NP * NP);
+    gl.disable(gl.BLEND);
+    gl.bindVertexArray(null);
+
+    const t2 = trailA; trailA = trailB; trailB = t2;
+  }
+
+  function draw() {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, cvs.width, cvs.height);
+    gl.useProgram(showProg.p);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, trailA.t);
+    gl.uniform1i(showProg.u.uTex, 0);
+    const pal = PALETTES[P.palette];
+    gl.uniform3fv(showProg.u.uCA, pal.a);
+    gl.uniform3fv(showProg.u.uCB, pal.b);
+    gl.bindVertexArray(quadVao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  // ---- input -------------------------------------------------------------------
+  let dragging = false;
+  function toField(e) {
+    const r = cvs.getBoundingClientRect();
+    const nx = (e.clientX - r.left) / r.width;
+    const ny = 1 - (e.clientY - r.top) / r.height;
+    return [Math.min(1, Math.max(0, nx)), Math.min(1, Math.max(0, ny))];
+  }
+  cvs.addEventListener('pointerdown', (e) => {
+    try { cvs.setPointerCapture(e.pointerId); } catch (err) { /* synthetic pointer */ }
+    dragging = true;
+    const p = toField(e);
+    pointer.x = p[0]; pointer.y = p[1]; pointer.amt = 1;
+  });
+  cvs.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const p = toField(e);
+    pointer.x = p[0]; pointer.y = p[1]; pointer.amt = 1;
+  });
+  const stop = () => { dragging = false; pointer.amt = 0; };
+  cvs.addEventListener('pointerup', stop);
+  cvs.addEventListener('pointercancel', stop);
+  cvs.addEventListener('pointerleave', stop);
+
+  // ---- UI ----------------------------------------------------------------------
+  const el = (id) => document.getElementById(id);
+
+  const palWrap = el('palettes');
+  PALETTES.forEach((p, i) => {
+    const d = document.createElement('div');
+    d.className = 'sw' + (i === 0 ? ' on' : '');
+    const rgb = (c) => `rgb(${c.map((v) => Math.round(v * 255)).join(',')})`;
+    d.style.background = `linear-gradient(90deg, ${rgb(p.b)}, ${rgb(p.a)}, ${rgb(p.c)})`;
+    d.onclick = () => {
+      P.palette = i;
+      [...palWrap.children].forEach((c, j) => c.classList.toggle('on', j === i));
+      el('pname').textContent = p.name;
+    };
+    palWrap.appendChild(d);
+  });
+
+  function sync() {
+    el('vforce').textContent = P.force.toFixed(2);
+    el('vscale').textContent = P.scale.toFixed(2);
+    el('vfade').textContent = P.fade.toFixed(3);
+    el('vlife').textContent = P.life.toFixed(2);
+  }
+
+  el('force').oninput = (e) => { P.force = +e.target.value; sync(); };
+  el('scale').oninput = (e) => { P.scale = +e.target.value; sync(); };
+  el('fade').oninput = (e) => { P.fade = +e.target.value; sync(); };
+  el('life').oninput = (e) => { P.life = +e.target.value; sync(); };
+  el('flow').onclick = () => { P.animate = !P.animate; el('flow').classList.toggle('on', P.animate); };
+  el('clear').onclick = () => clearTrail();
+
+  const panel = el('panel');
+  el('toggle').onclick = () => panel.classList.toggle('collapsed');
+
+  // ---- loop --------------------------------------------------------------------
+  let last = performance.now(), frames = 0, fpsT = performance.now();
+
+  function loop(now) {
+    resize();
+    ensureTrail(cvs.width / cvs.height);
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    advance(dt);
+    draw();
+    if (!dragging) pointer.amt *= 0.92;
+
+    frames++;
+    if (now - fpsT > 500) {
+      el('fps').textContent = Math.round(frames * 1000 / (now - fpsT));
+      frames = 0; fpsT = now;
+    }
+    requestAnimationFrame(loop);
+  }
+
+  el('info').textContent = (NP * NP / 1000).toFixed(0) + 'k';
+
+  window.__ck = {
+    P, advance, draw, clearTrail,
+    set(p) { Object.assign(P, p); sync(); },
+    step(n, dt) {
+      const d = dt === undefined ? 0.016 : dt;
+      for (let i = 0; i < (n || 60); i++) { advance(d); }
+      draw();
+    },
+    stir(x, y, amt) { pointer.x = x; pointer.y = y; pointer.amt = amt === undefined ? 1 : amt; },
+    unstir() { pointer.amt = 0; dragging = false; },
+    cost(n) {
+      const k = n || 20;
+      const t0 = performance.now();
+      for (let i = 0; i < k; i++) { advance(0.016); draw(); }
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+      return +((performance.now() - t0) / k).toFixed(2);
+    },
+    // read the trail buffer itself: how much ink is on screen, and how bright
+    fmt() { return TRAIL_FMT; },
+    stats() {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, trailA.fb);
+      const w = 128, h = 128;
+      const buf = new Float32Array(w * h * 4);
+      gl.readPixels((trailA.w - w) >> 1, (trailA.h - h) >> 1, w, h, gl.RGBA, gl.FLOAT, buf);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      let sum = 0, mx = 0, lit = 0;
+      for (let i = 0; i < w * h; i++) {
+        const v = (buf[i * 4] + buf[i * 4 + 1] + buf[i * 4 + 2]) / 3;
+        sum += v; if (v > mx) mx = v; if (v > 0.02) lit++;
+      }
+      return { mean: +(sum / (w * h)).toFixed(4), max: +mx.toFixed(3), litPct: +(lit / (w * h) * 100).toFixed(1) };
+    },
+  };
+
+  resize();
+  sync();
+  seedState();
+  clearTrail();
+  // let the field fill in before the first paint
+  for (let i = 0; i < 90; i++) advance(0.016);
+  draw();
+  requestAnimationFrame(loop);
+})();
+</script>
+
+<script>
+/* ---- zh/en toggle (inline so the demo stays a single file) ------------------ */
+(() => {
+  const DICT = {
+    zh: { palette: '调色板', force: '力度', scale: '尺度', fade: '拖尾', life: '寿命',
+          animate: '流动', clear: '清空', hint: '拖动搅动流场' },
+    en: { palette: 'palette', force: 'force', scale: 'scale', fade: 'trail', life: 'life',
+          animate: 'FLOW', clear: 'CLEAR', hint: 'drag to stir the field' },
+  };
+  const btn = document.getElementById('lang');
+
+  function initialLang() {
+    const q = new URLSearchParams(location.search).get('lang');
+    if (q === 'zh' || q === 'en') return q;
+    try {
+      const saved = localStorage.getItem('webgl-lab.lang');
+      if (saved === 'zh' || saved === 'en') return saved;
+    } catch (e) { /* storage blocked */ }
+    return (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+  }
+
+  let lang = initialLang();
+
+  function apply(l) {
+    lang = l;
+    const d = DICT[l];
+    document.documentElement.lang = l === 'zh' ? 'zh-CN' : 'en';
+    document.querySelectorAll('[data-i18n]').forEach((el) => {
+      const s = d[el.dataset.i18n];
+      if (s == null) return;
+      if (el.dataset.i18nAttr) el.setAttribute(el.dataset.i18nAttr, s);
+      else el.textContent = s;
+    });
+    btn.textContent = l === 'zh' ? 'EN' : '中';
+    btn.title = l === 'zh' ? '切换成英文' : '切换到中文';
+    try { localStorage.setItem('webgl-lab.lang', l); } catch (e) { /* ignore */ }
+  }
+
+  btn.addEventListener('click', () => apply(lang === 'zh' ? 'en' : 'zh'));
+  apply(lang);
+})();
+</script>
+</body>
+</html>

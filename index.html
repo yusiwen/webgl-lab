@@ -271,6 +271,18 @@
     </div>
   </a>
 
+  <a class="card" href="curl/">
+    <img class="shot" src="curl/assets/screenshot.jpg" data-i18n="ck.alt" data-i18n-attr="alt"
+         alt="无散度流场截图：青色的涡旋与丝状流线">
+    <div class="body">
+      <div class="head"><h2>Curl</h2><span class="arrow">→</span></div>
+      <p data-i18n="ck.desc">四万个粒子被一个无散度噪声场推着走。场是「向量势的旋度」，所以永远不会堆积、也不会抽空——只有旋涡。粒子每一帧往拖尾缓冲里滴一点光，缓冲自己慢慢变暗，于是运动被记成了丝。</p>
+      <div class="tags">
+        <span class="tag">curl noise</span><span class="tag">gpgpu particles</span><span class="tag">feedback</span>
+      </div>
+    </div>
+  </a>
+
 </main>
 
 <footer class="mono">
@@ -311,6 +323,8 @@
       'rp.desc': '512² 网格上跑二维波动方程，两张浮点纹理对着倒。水面法线取自高度梯度，池底瓷砖被涟漪折射。拖一下搅出水波，也可以让它自己下雨。',
       'mb.alt': '曼德尔球截图：金色脊线与蓝色沟壑的三维分形',
       'mb.desc': '一个距离估计器加光线步进，分形本身就是几何体，没有网格也没有三角面。每一点要跑八次复数幂迭代才知道离表面多远，整帧都在「猜一步、走一步」。轨道陷阱给表面染色，遮挡项挖出洞穴的深浅。',
+      'ck.alt': '无散度流场截图：青色的涡旋与丝状流线',
+      'ck.desc': '四万个粒子被一个无散度噪声场推着走。场是「向量势的旋度」，所以永远不会堆积、也不会抽空——只有旋涡。粒子每一帧往拖尾缓冲里滴一点光，缓冲自己慢慢变暗，于是运动被记成了丝。',
       'footer.license': 'MIT · 代码与说明：',
       'footer.new': '新玩具 = 新目录 + 一个 index.html',
     },
@@ -342,6 +356,8 @@
       'rp.desc': 'A 2D wave equation on a 512² grid, integrated by ping-ponging two float textures. Normals come from the height gradient and the tiled pool floor is refracted through the surface. Drag to stir the water, or let it rain.',
       'mb.alt': 'Screenshot of the Mandelbulb: a 3D fractal of gold ridges and blue crevices',
       'mb.desc': 'A distance estimator plus a marching loop: the fractal is the geometry, no mesh, no triangles. Each point needs eight complex-power iterations before we know how far the surface is, so the whole frame is guess-and-step. An orbit trap colours the surface and an occlusion term digs the craters.',
+      'ck.alt': 'Screenshot of the curl field: teal vortices and silky streamlines',
+      'ck.desc': 'Forty thousand particles pushed around by a divergence-free noise field. The field is the curl of a vector potential, so it never piles up and never drains — only swirls. Every frame the particles drop a little light into a trail buffer that fades on its own, which is how motion gets recorded as silk.',
       'footer.license': 'MIT · code and notes: ',
       'footer.new': 'a new toy = a new folder with one index.html',
     },

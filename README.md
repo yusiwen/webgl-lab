@@ -27,6 +27,7 @@ a single file.
 | **Boids** | 3D flocking — separation, alignment, cohesion | <https://yusiwen.cn/webgl-lab/boids/> |
 | **Ripple** | 2D wave equation — ping-pong floats, refraction | <https://yusiwen.cn/webgl-lab/ripple/> |
 | **Mandelbulb** | 3D fractal — distance estimator + orbit traps | <https://yusiwen.cn/webgl-lab/bulb/> |
+| **Curl** | Divergence-free flow field + accumulative trails | <https://yusiwen.cn/webgl-lab/curl/> |
 
 ---
 
@@ -544,6 +545,39 @@ escaped.
   the 5-tap blur I tried first ate exactly the fine filaments that make it look like a fractal.
 - Cost: 0.8 × 1280×800, 10 iterations, ~6–19 ms/frame on an M4 Pro depending on how much of the
   frame is filled. The detail slider is the performance knob.
+
+## Curl (divergence-free flow field)
+
+[![Curl](curl/assets/screenshot.jpg)](curl/index.html)
+
+Live: **<https://yusiwen.cn/webgl-lab/curl/>**
+
+![demo](curl/assets/demo.gif)
+
+180² particles (32 k) live in an RGBA16F state texture: `.xy` position, `.z` life, `.w` age. A step
+pass evaluates `curl(potential)` with six finite differences of 3D simplex noise, advects each
+particle, respawns the dead or escaped ones, and ping-pongs. A second pair of textures holds the
+trail: every frame it is multiplied by `fade^(dt·60)` and the particles are splatted into it
+additively; the trail is what makes motion visible as silk rather than as dots.
+
+- **Curl is what makes it look like flow.** Advecting by plain noise vectors produces sinks and
+  sources where the smoke piles into blobs; the curl of a vector potential is divergence-free by
+  construction, so the field can only circulate.
+- **`EXT_float_blend` lied.** Blending additively into an RGBA32F target silently produced almost
+  nothing on ANGLE even though the extension reported available (`litPct` fell from 96 % to 5 %
+  with no GL error). Half-float accumulates correctly; the 32-bit path is not usable here. Measure
+  the trail (`readPixels` on the float target works) before blaming the splat maths.
+- **Bind your attribute locations explicitly.** `gl.bindAttribLocation(p, 0, 'aUv')` before linking:
+  with no attributes bound the linker assigns locations itself and `vertexAttribPointer(0, …)` is
+  pointing at whatever it felt like.
+- Trail buffer keeps the canvas aspect (rebuilt when it drifts): a square buffer stretched to 16:10
+  turns every vortex into an ellipse.
+- Fade with `pow(fade, dt·60)` so the trail length is frame-rate independent, and the particles'
+  brightness (`0.115` per splat) plus point size is what sets "dots" versus "silk".
+- Cost: 32 k points, one 180² step pass, a 768×480 fade and a 16:10 upscale — the GPU work is
+  trivial. Measure frame rate with `requestAnimationFrame`, not with `performance.now()` around
+  the GL calls: the calls only queue, and `gl.finish()` does not block here, so both report ~0 ms
+  while the real rate is whatever the compositor gives you.
 
 ## License
 

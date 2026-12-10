@@ -2,7 +2,13 @@
 
 Single-file GPU demos, no build step, no dependencies. Each one is a folder with an
 `index.html` you can open offline; they share nothing but this repository. The root
-`index.html` is just a card list.
+`index.html` is a card list with a category filter (`field` / `life` / `math` / `phys` /
+`render`) and a search box over names and techniques.
+
+**Adding a demo:** drop a folder with one `index.html`, then add a card to the root page with
+`data-cat` and `data-k` (space-separated keywords, both languages) or the filter will not find
+it. Give the card unique i18n keys — two demos sharing a prefix silently overwrite each other
+and one card shows the other's text.
 
 <https://yusiwen.cn/webgl-lab/>
 

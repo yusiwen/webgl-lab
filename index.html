@@ -91,6 +91,40 @@
     color: var(--dim); border: 1px solid var(--line); border-radius: 5px; padding: 3px 6px;
   }
 
+
+  #filters {
+    position: sticky; top: 0; z-index: 5;
+    max-width: 1080px; margin: 0 auto 22px; padding: 14px 0 12px;
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    background: linear-gradient(var(--bg) 62%, transparent);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+  .chip {
+    font: inherit; font-size: 11px; letter-spacing: .06em; cursor: pointer;
+    color: var(--dim); background: transparent; padding: 5px 11px;
+    border: 1px solid var(--line); border-radius: 999px;
+    transition: color .18s, border-color .18s, background .18s;
+  }
+  .chip:hover { color: var(--text); border-color: rgba(127, 230, 196, .35); }
+  .chip.on {
+    color: #04120f; background: var(--cool); border-color: var(--cool); font-weight: 600;
+  }
+  #q {
+    font: inherit; font-size: 11.5px; margin-left: auto; width: 190px;
+    color: var(--text); background: rgba(127, 230, 196, .05);
+    border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px;
+    outline: none; transition: border-color .18s, background .18s, width .2s;
+  }
+  #q:focus { border-color: rgba(127, 230, 196, .45); background: rgba(127, 230, 196, .09); width: 230px; }
+  #q::placeholder { color: var(--dim); }
+  #count { font-size: 11px; color: var(--dim); letter-spacing: .06em; min-width: 52px; text-align: right; }
+  #empty {
+    display: none; max-width: 1080px; margin: 40px auto; text-align: center;
+    color: var(--dim); font-size: 13px; letter-spacing: .04em;
+  }
+  .card.hide { display: none; }
+
   footer {
     max-width: 1080px; margin: 40px auto 0; padding-top: 20px; border-top: 1px solid var(--line);
     display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap;
@@ -113,9 +147,23 @@
   </nav>
 </header>
 
+<div id="filters" class="mono">
+  <button class="chip on" type="button" data-cat="all" data-i18n="cat.all">全部</button>
+  <button class="chip" type="button" data-cat="field" data-i18n="cat.field">场</button>
+  <button class="chip" type="button" data-cat="life" data-i18n="cat.life">生命</button>
+  <button class="chip" type="button" data-cat="math" data-i18n="cat.math">几何</button>
+  <button class="chip" type="button" data-cat="phys" data-i18n="cat.phys">物理</button>
+  <button class="chip" type="button" data-cat="render" data-i18n="cat.render">渲染</button>
+  <input id="q" type="search" autocomplete="off" spellcheck="false"
+         data-i18n="search" data-i18n-attr="placeholder" placeholder="搜索">
+  <span id="count"></span>
+</div>
+
+<p id="empty" data-i18n="empty">没有匹配的玩具</p>
+
 <main class="grid">
 
-  <a class="card" href="fluid/">
+  <a class="card" data-cat="field" data-k="fluid 流体 stable 纳维 斯托克斯 navier stokes dye 染料" href="fluid/">
     <img class="shot" src="fluid/assets/screenshot.jpg" data-i18n="fluid.alt" data-i18n-attr="alt"
          alt="流体模拟截图：暗底上橙红色的墨迹被卷成细丝">
     <div class="body">
@@ -127,7 +175,7 @@
     </div>
   </a>
 
-  <a class="card" href="lenia/">
+  <a class="card" data-cat="life" data-k="lenia 连续 元胞 cellular 生命 life" href="lenia/">
     <img class="shot" src="lenia/assets/screenshot.jpg" data-i18n="lenia.alt" data-i18n-attr="alt"
          alt="Lenia 截图：环面上密排的细胞状结构与发亮的膜">
     <div class="body">
@@ -139,7 +187,7 @@
     </div>
   </a>
 
-  <a class="card" href="particle-life/">
+  <a class="card" data-cat="life" data-k="particle life 粒子 群 species 物种" href="particle-life/">
     <img class="shot" src="particle-life/assets/screenshot.jpg" data-i18n="pl.alt" data-i18n-attr="alt"
          alt="粒子生命截图：几十个由彩色粒子组成的细胞状结构">
     <div class="body">
@@ -151,7 +199,7 @@
     </div>
   </a>
 
-  <a class="card" href="reaction/">
+  <a class="card" data-cat="field" data-k="reaction diffusion 反应 扩散 turing 图灵 斑图" href="reaction/">
     <img class="shot" src="reaction/assets/screenshot.jpg" data-i18n="rx.alt" data-i18n-attr="alt"
          alt="反应扩散截图：洋红色的迷宫状花纹">
     <div class="body">
@@ -163,7 +211,7 @@
     </div>
   </a>
 
-  <a class="card" href="julia/">
+  <a class="card" data-cat="math" data-k="julia 分形 fractal escape 逃逸" href="julia/">
     <img class="shot" src="julia/assets/screenshot.jpg" data-i18n="jl.alt" data-i18n-attr="alt"
          alt="Julia 集合截图：冰蓝色分形，带螺旋细节">
     <div class="body">
@@ -175,7 +223,7 @@
     </div>
   </a>
 
-  <a class="card" href="slime/">
+  <a class="card" data-cat="life" data-k="slime physarum 黏菌 网络" href="slime/">
     <img class="shot" src="slime/assets/screenshot.jpg" data-i18n="sl.alt" data-i18n-attr="alt"
          alt="黏菌截图：青绿色的网状脉络">
     <div class="body">
@@ -187,7 +235,7 @@
     </div>
   </a>
 
-  <a class="card" href="blob/">
+  <a class="card" data-cat="render" data-k="sdf raymarch 金属 metal metaball 距离场" href="blob/">
     <img class="shot" src="blob/assets/screenshot.jpg" data-i18n="bl.alt" data-i18n-attr="alt"
          alt="液态金属截图：反光的金属球体">
     <div class="body">
@@ -199,7 +247,7 @@
     </div>
   </a>
 
-  <a class="card" href="lorenz/">
+  <a class="card" data-cat="math" data-k="lorenz 吸引子 attractor ode 蝴蝶" href="lorenz/">
     <img class="shot" src="lorenz/assets/screenshot.jpg" data-i18n="lz.alt" data-i18n-attr="alt"
          alt="洛伦兹吸引子截图：紫色蝴蝶状轨迹">
     <div class="body">
@@ -211,7 +259,7 @@
     </div>
   </a>
 
-  <a class="card" href="cloth/">
+  <a class="card" data-cat="phys" data-k="cloth 布料 verlet 约束 silk 丝绸" href="cloth/">
     <img class="shot" src="cloth/assets/screenshot.jpg" data-i18n="cl.alt" data-i18n-attr="alt"
          alt="布料截图：被风托起的粉色丝绸">
     <div class="body">
@@ -223,7 +271,7 @@
     </div>
   </a>
 
-  <a class="card" href="galaxy/">
+  <a class="card" data-cat="phys" data-k="galaxy 星系 barnes hut 四叉树 quadtree n体" href="galaxy/">
     <img class="shot" src="galaxy/assets/screenshot.jpg" data-i18n="gx.alt" data-i18n-attr="alt"
          alt="星系截图：带旋臂与亮核的蓝色星系">
     <div class="body">
@@ -235,7 +283,7 @@
     </div>
   </a>
 
-  <a class="card" href="boids/">
+  <a class="card" data-cat="life" data-k="boids 鸟群 flocking 群体" href="boids/">
     <img class="shot" src="boids/assets/screenshot.jpg" data-i18n="bd.alt" data-i18n-attr="alt"
          alt="鸟群截图：蓝色拖影组成的漩涡状群">
     <div class="body">
@@ -247,7 +295,7 @@
     </div>
   </a>
 
-  <a class="card" href="ripple/">
+  <a class="card" data-cat="field" data-k="ripple 水波 wave 波动方程 折射 refraction" href="ripple/">
     <img class="shot" src="ripple/assets/screenshot.jpg" data-i18n="rp.alt" data-i18n-attr="alt"
          alt="水波截图：池底瓷砖透过涟漪折射">
     <div class="body">
@@ -259,7 +307,7 @@
     </div>
   </a>
 
-  <a class="card" href="bulb/">
+  <a class="card" data-cat="math" data-k="mandelbulb 分形 fractal raymarch 曼德尔球" href="bulb/">
     <img class="shot" src="bulb/assets/screenshot.jpg" data-i18n="mb.alt" data-i18n-attr="alt"
          alt="曼德尔球截图：金色脊线与蓝色沟壑的三维分形">
     <div class="body">
@@ -271,7 +319,7 @@
     </div>
   </a>
 
-  <a class="card" href="curl/">
+  <a class="card" data-cat="field" data-k="curl 旋度 flow 流场 散度 divergence 粒子" href="curl/">
     <img class="shot" src="curl/assets/screenshot.jpg" data-i18n="ck.alt" data-i18n-attr="alt"
          alt="无散度流场截图：青色的涡旋与丝状流线">
     <div class="body">
@@ -283,19 +331,19 @@
     </div>
   </a>
 
-  <a class="card" href="clouds/">
-    <img class="shot" src="clouds/assets/screenshot.jpg" data-i18n="cl.alt" data-i18n-attr="alt"
+  <a class="card" data-cat="render" data-k="clouds 云 volumetric 体积 散射 scattering" href="clouds/">
+    <img class="shot" src="clouds/assets/screenshot.jpg" data-i18n="cd.alt" data-i18n-attr="alt"
          alt="云海截图：低垂的太阳与层积云顶">
     <div class="body">
       <div class="head"><h2>Clouds</h2><span class="arrow">→</span></div>
-      <p data-i18n="cl.desc">体积渲染，不是表面渲染：每条视线在云层这块厚板里走 56 步，每步查一次分形噪声的密度，再朝太阳走 5 步问「有多少云挡着」。看到的是沿视线积分的吸收与散射——边缘透光、底部发暗，都是这个积分自己长出来的。</p>
+      <p data-i18n="cd.desc">体积渲染，不是表面渲染：每条视线在云层这块厚板里走 56 步，每步查一次分形噪声的密度，再朝太阳走 5 步问「有多少云挡着」。看到的是沿视线积分的吸收与散射——边缘透光、底部发暗，都是这个积分自己长出来的。</p>
       <div class="tags">
         <span class="tag">volumetric</span><span class="tag">fbm noise</span><span class="tag">light marching</span>
       </div>
     </div>
   </a>
 
-  <a class="card" href="sand/">
+  <a class="card" data-cat="phys" data-k="sand 沙 cellular automaton 格子 元胞 powder" href="sand/">
     <img class="shot" src="sand/assets/screenshot.jpg" data-i18n="sd.alt" data-i18n-attr="alt"
          alt="落沙模拟截图：沙丘、水池、水边燃烧的植物">
     <div class="body">
@@ -307,7 +355,7 @@
     </div>
   </a>
 
-  <a class="card" href="rigid/">
+  <a class="card" data-cat="phys" data-k="rigid 刚体 physics 物理 碰撞 collision 冲量 impulse" href="rigid/">
     <img class="shot" src="rigid/assets/screenshot.jpg" data-i18n="rg.alt" data-i18n-attr="alt"
          alt="刚体物理截图：坡道上堆叠的彩色方块">
     <div class="body">
@@ -319,7 +367,7 @@
     </div>
   </a>
 
-  <a class="card" href="truchet/">
+  <a class="card" data-cat="math" data-k="truchet 铺砖 tiling 几何 回路" href="truchet/">
     <img class="shot" src="truchet/assets/screenshot.jpg" data-i18n="tc.alt" data-i18n-attr="alt"
          alt="Truchet 铺砖截图：青色的圆弧回路与流动的光带">
     <div class="body">
@@ -345,6 +393,9 @@
   const DICT = {
     zh: {
       subtitle: '单文件 GPU 玩具 · 无依赖 · 双击就能跑 · 每个目录一份完整实现',
+      'cat.all': '全部', 'cat.field': '场', 'cat.life': '生命',
+      'cat.math': '几何', 'cat.phys': '物理', 'cat.render': '渲染',
+      'search': '搜名字或技术…', 'empty': '没有匹配的玩具',
       'fluid.alt': '流体模拟截图：暗底上橙红色的墨迹被卷成细丝',
       'fluid.desc': 'Stable Fluids：半拉格朗日平流 + 涡量约束 + 20 次 Jacobi 压力投影，染料跑在 1024²，外加带阈值的五级泛光。按下鼠标就能搅。',
       'lenia.alt': 'Lenia 截图：环面上密排的细胞状结构与发亮的膜',
@@ -373,8 +424,8 @@
       'mb.desc': '一个距离估计器加光线步进，分形本身就是几何体，没有网格也没有三角面。每一点要跑八次复数幂迭代才知道离表面多远，整帧都在「猜一步、走一步」。轨道陷阱给表面染色，遮挡项挖出洞穴的深浅。',
       'ck.alt': '无散度流场截图：青色的涡旋与丝状流线',
       'ck.desc': '四万个粒子被一个无散度噪声场推着走。场是「向量势的旋度」，所以永远不会堆积、也不会抽空——只有旋涡。粒子每一帧往拖尾缓冲里滴一点光，缓冲自己慢慢变暗，于是运动被记成了丝。',
-      'cl.alt': '云海截图：低垂的太阳与层积云顶',
-      'cl.desc': '体积渲染，不是表面渲染：每条视线在云层这块厚板里走 56 步，每步查一次分形噪声的密度，再朝太阳走 5 步问「有多少云挡着」。看到的是沿视线积分的吸收与散射——边缘透光、底部发暗，都是这个积分自己长出来的。',
+      'cd.alt': '云海截图：低垂的太阳与层积云顶',
+      'cd.desc': '体积渲染，不是表面渲染：每条视线在云层这块厚板里走 56 步，每步查一次分形噪声的密度，再朝太阳走 5 步问「有多少云挡着」。看到的是沿视线积分的吸收与散射——边缘透光、底部发暗，都是这个积分自己长出来的。',
       'sd.alt': '落沙模拟截图：沙丘、水池、水边燃烧的植物',
       'sd.desc': '六种材料，六条规则，格子跟格子交换。沙往下掉、遇水会沉；水铺平自己；火顺着植物爬、把水烧成汽；植物碰着水就长。没有物理引擎，每格只看下面和旁边那几个邻居——可是沙堆会塌、水会找水平面。',
       'rg.alt': '刚体物理截图：坡道上堆叠的彩色方块',
@@ -386,6 +437,9 @@
     },
     en: {
       subtitle: 'single-file GPU toys · no dependencies · double-click to run · one complete implementation per folder',
+      'cat.all': 'all', 'cat.field': 'fields', 'cat.life': 'life',
+      'cat.math': 'geometry', 'cat.phys': 'physics', 'cat.render': 'render',
+      'search': 'search name or technique', 'empty': 'nothing matches',
       'fluid.alt': 'Screenshot of the fluid demo: orange ink on a dark field, pulled into filaments',
       'fluid.desc': 'Stable Fluids: semi-Lagrangian advection, vorticity confinement, a 20-iteration Jacobi pressure solve, dye at 1024², and a thresholded 5-level bloom. Press and drag to stir.',
       'lenia.alt': 'Screenshot of the Lenia demo: tightly packed cells with glowing membranes on a torus',
@@ -414,8 +468,8 @@
       'mb.desc': 'A distance estimator plus a marching loop: the fractal is the geometry, no mesh, no triangles. Each point needs eight complex-power iterations before we know how far the surface is, so the whole frame is guess-and-step. An orbit trap colours the surface and an occlusion term digs the craters.',
       'ck.alt': 'Screenshot of the curl field: teal vortices and silky streamlines',
       'ck.desc': 'Forty thousand particles pushed around by a divergence-free noise field. The field is the curl of a vector potential, so it never piles up and never drains — only swirls. Every frame the particles drop a little light into a trail buffer that fades on its own, which is how motion gets recorded as silk.',
-      'cl.alt': 'Screenshot of a cloud sea with a low sun',
-      'cl.desc': 'Volumetrics, not surfaces: every ray takes 56 steps through a slab of fog, sampling fractal noise for density, then five more steps toward the sun to ask how much cloud is in the way. What you see is Beer-Lambert absorption integrated along the ray — bright edges and dark undersides are what the integral does on its own.',
+      'cd.alt': 'Screenshot of a cloud sea with a low sun',
+      'cd.desc': 'Volumetrics, not surfaces: every ray takes 56 steps through a slab of fog, sampling fractal noise for density, then five more steps toward the sun to ask how much cloud is in the way. What you see is Beer-Lambert absorption integrated along the ray — bright edges and dark undersides are what the integral does on its own.',
       'sd.alt': 'Screenshot of a falling-sand sandbox: a dune, a pool, burning plants on the waterline',
       'sd.desc': 'Six materials, six rules, cells swapping with cells. Sand falls and sinks through water, water spreads until it finds its level, fire crawls along plants and boils water into steam, plants grow into any water they touch. There is no physics engine — each cell only looks at the few neighbours below and beside it, and yet the pile slumps and the pool levels itself.',
       'rg.alt': 'Screenshot of rigid bodies: coloured boxes piled on ramps',
@@ -459,6 +513,41 @@
 
   btn.addEventListener('click', () => apply(lang === 'zh' ? 'en' : 'zh'));
   apply(lang);
+
+  // ---- filter + search --------------------------------------------------------
+  const chips = Array.from(document.querySelectorAll('.chip'));
+  const cards = Array.from(document.querySelectorAll('.card'));
+  const q = document.getElementById('q');
+  const empty = document.getElementById('empty');
+  const countEl = document.getElementById('count');
+  let cat = 'all';
+
+  function applyFilter() {
+    const term = q.value.trim().toLowerCase();
+    let shown = 0;
+    for (const c of cards) {
+      const okCat = cat === 'all' || c.dataset.cat === cat;
+      // search covers the keywords blob plus the visible name, so "flu" and
+      // "流体" both find the first card
+      const hay = (c.dataset.k + ' ' + c.querySelector('h2').textContent).toLowerCase();
+      const on = okCat && (!term || hay.indexOf(term) !== -1);
+      c.classList.toggle('hide', !on);
+      if (on) shown++;
+    }
+    countEl.textContent = shown + ' / ' + cards.length;
+    empty.style.display = shown ? 'none' : 'block';
+  }
+
+  chips.forEach((ch) => {
+    ch.addEventListener('click', () => {
+      cat = ch.dataset.cat;
+      chips.forEach((c) => c.classList.toggle('on', c === ch));
+      applyFilter();
+    });
+  });
+  q.addEventListener('input', applyFilter);
+  applyFilter();
+
 })();
 </script>
 

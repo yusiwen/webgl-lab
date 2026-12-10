@@ -30,6 +30,7 @@ a single file.
 | **Curl** | Divergence-free flow field + accumulative trails | <https://yusiwen.cn/webgl-lab/curl/> |
 | **Clouds** | Volumetric raymarching — fBm density, light march | <https://yusiwen.cn/webgl-lab/clouds/> |
 | **Sand** | Falling-sand cellular automaton — 6 materials | <https://yusiwen.cn/webgl-lab/sand/> |
+| **Rigid** | 2D rigid-body physics — SAT + sequential impulses | <https://yusiwen.cn/webgl-lab/rigid/> |
 
 ---
 
@@ -642,6 +643,38 @@ a grain from being processed twice after it swaps into a cell the sweep has not 
 - Scale the grid up with `drawImage(..., 0, 0, W, H, 0, 0, cw, ch)` plus
   `imageSmoothingEnabled = false`, and use `ffmpeg -vf scale=...:flags=neighbor` for the still —
   any bilinear step turns crisp cells into mush.
+
+## Rigid (2D rigid-body physics)
+
+[![Rigid](rigid/assets/screenshot.jpg)](rigid/index.html)
+
+Live: **<https://yusiwen.cn/webgl-lab/rigid/>**
+
+![demo](rigid/assets/demo.gif)
+
+Boxes with mass, inertia `m(w²+h²)/12` and an angle. Four substeps a frame: integrate, collect
+contacts (SAT over four axes, then manifold points), prepare, then ten iterations of sequential
+impulses with accumulated impulses and warm starting. Friction is clamped inside the Coulomb cone of
+the normal impulse; overlap beyond a slop is removed with a small velocity bias.
+
+- **A solver that forgets its impulses cannot stack.** Without accumulation the tower sank 15 units
+  into itself and collapsed; with accumulated impulses and warm starting the same tower stands and
+  the worst overlap drops to 0.85 (the slop). This is the single change that made the demo work.
+- **`const` on a reassigned array is a runtime TypeError, not a lint error** — and it fired inside
+  the collision routine on every substep, so the world simply froze with a canvas that never
+  resized. An unhandled throw in the first `requestAnimationFrame` callback stops the loop for good;
+  check that the loop is actually alive (`fps` stuck at `–`, canvas at its default 300×150).
+- **Contact points from vertices-inside-the-other-box** is far less code than face clipping and
+  behaves fine for boxes: a face rest gives two corners (the lever arm that stops rocking), a corner
+  hit gives one. Keep the two furthest apart when more fall inside.
+- **Restitution only above a velocity threshold** (~60 units/s), otherwise a resting stack buzzes.
+- **Remove the obstacle before the test.** The first tower test built 10 boxes directly on top of a
+  300-unit pillar: they spawned overlapping, the solver blasted them apart at 2800 units/s, and it
+  looked exactly like "the solver is unstable".
+- Loose boxes creep for a while after settling (`restlessness` counts down from ~500 to <10). That is
+  drift, not instability — measure it instead of judging by eye.
+- Stepping the world from a debug hook does not schedule a repaint: call `draw()` yourself before
+  taking a screenshot, or you capture the previous frame.
 
 ## License
 

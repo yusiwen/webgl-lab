@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rigid — 二维刚体</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230a0c12'/%3E%3Crect x='6' y='18' width='13' height='8' rx='1.5' fill='%23e8a44c' transform='rotate(-18 12 22)'/%3E%3Crect x='15' y='10' width='11' height='7' rx='1.5' fill='%2349b8e8' transform='rotate(12 20 13)'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #080a10;
+    --panel-bg: rgba(18, 22, 32, .62);
+    --panel-line: rgba(200, 214, 240, .16);
+    --text: #e4ebf6;
+    --dim: #7d8a9e;
+    --accent: #8fc6f0;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; }
+  body {
+    font: 12px/1.45 -apple-system, "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+    color: var(--text); -webkit-font-smoothing: antialiased; touch-action: none;
+  }
+  #c { display: block; width: 100vw; height: 100vh; touch-action: none; cursor: grab; }
+  #c:active { cursor: grabbing; }
+
+  #back {
+    position: fixed; top: 14px; left: 16px; z-index: 6;
+    font-size: 10px; letter-spacing: .14em; text-transform: uppercase;
+    color: rgba(228, 235, 246, .40); text-decoration: none; transition: color .15s;
+  }
+  #back:hover { color: rgba(228, 235, 246, .92); }
+
+  #lang {
+    position: fixed; top: 12px; left: 62px; z-index: 6;
+    font: inherit; font-size: 9.5px; letter-spacing: .12em; text-transform: uppercase;
+    color: rgba(228, 235, 246, .42); background: transparent; cursor: pointer;
+    border: 1px solid rgba(228, 235, 246, .16); border-radius: 999px; padding: 2px 7px;
+    transition: color .15s, border-color .15s;
+  }
+  #lang:hover { color: rgba(228, 235, 246, .95); border-color: rgba(228, 235, 246, .45); }
+
+  #panel {
+    position: fixed; top: 16px; right: 16px; width: 226px;
+    background: var(--panel-bg); border: 1px solid var(--panel-line); border-radius: 14px;
+    padding: 14px 14px 12px;
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    box-shadow: 0 18px 50px rgba(0, 0, 0, .5);
+    transition: transform .28s cubic-bezier(.4, 0, .2, 1), opacity .28s;
+    user-select: none;
+  }
+  #panel.collapsed { transform: translateX(calc(100% + 24px)); opacity: 0; pointer-events: none; }
+
+  .row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .label { color: var(--dim); letter-spacing: .1em; text-transform: uppercase; font-size: 9px; }
+  .val { color: var(--accent); font-variant-numeric: tabular-nums; font-size: 10px; }
+
+  input[type=range] {
+    -webkit-appearance: none; appearance: none; width: 100%; height: 2px; margin: 4px 0 10px;
+    background: rgba(200, 214, 240, .22); border-radius: 2px; outline: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 11px; height: 11px; border-radius: 50%;
+    background: var(--accent); box-shadow: 0 0 8px rgba(143, 198, 240, .7); cursor: pointer;
+  }
+  input[type=range]::-moz-range-thumb {
+    width: 11px; height: 11px; border: 0; border-radius: 50%; background: var(--accent);
+  }
+
+  #buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 2px; }
+  .btn {
+    padding: 6px 0; text-align: center; cursor: pointer; font-size: 10px;
+    letter-spacing: .08em; color: var(--text); border: 1px solid var(--panel-line); border-radius: 7px;
+    transition: background .15s, border-color .15s;
+  }
+  .btn:hover { background: rgba(143, 198, 240, .12); border-color: rgba(143, 198, 240, .4); }
+  .btn.wide { grid-column: span 2; }
+  .btn.on { color: #08121c; background: var(--accent); border-color: var(--accent); font-weight: 600; }
+
+  #toggle {
+    position: fixed; top: 16px; right: 16px; width: 30px; height: 30px; z-index: 5;
+    display: grid; place-items: center; cursor: pointer; color: var(--dim);
+    border: 1px solid transparent; border-radius: 8px;
+    transition: transform .28s cubic-bezier(.4,0,.2,1), color .15s;
+  }
+  #toggle:hover { color: var(--text); border-color: var(--panel-line); }
+  #panel:not(.collapsed) ~ #toggle { transform: translateX(-236px); }
+
+  #hud {
+    position: fixed; left: 16px; bottom: 14px; pointer-events: none;
+    color: var(--dim); letter-spacing: .06em; text-transform: uppercase; font-size: 10px;
+  }
+  #hud b { color: var(--text); font-weight: 500; }
+
+  #err {
+    position: fixed; inset: 0; display: none; place-content: center; padding: 40px;
+    background: rgba(8, 10, 16, .94); color: #ff9a9a; white-space: pre-wrap; z-index: 20;
+    font-size: 12px; line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+<a id="back" href="../">← lab</a>
+<button id="lang" type="button">EN</button>
+<canvas id="c"></canvas>
+
+<div id="panel">
+  <div class="row"><span class="label" data-i18n="gravity">gravity</span><span class="val" id="vgrav"></span></div>
+  <input type="range" id="grav" min="0" max="3" step="0.05" value="1">
+
+  <div class="row"><span class="label" data-i18n="bounce">bounce</span><span class="val" id="vrest"></span></div>
+  <input type="range" id="rest" min="0" max="0.8" step="0.01" value="0.12">
+
+  <div class="row"><span class="label" data-i18n="friction">friction</span><span class="val" id="vfric"></span></div>
+  <input type="range" id="fric" min="0" max="1" step="0.01" value="0.45">
+
+  <div class="row"><span class="label" data-i18n="iterations">iterations</span><span class="val" id="viter"></span></div>
+  <input type="range" id="iter" min="2" max="20" step="1" value="10">
+
+  <div id="buttons">
+    <div class="btn" id="drop" data-i18n="drop">+10</div>
+    <div class="btn" id="tower" data-i18n="tower">TOWER</div>
+    <div class="btn wide" id="reset" data-i18n="reset">RESET</div>
+  </div>
+</div>
+
+<div id="toggle">☰</div>
+<div id="hud"><b>RIGID</b> · <span id="info">–</span> · <span id="fps">–</span> fps · <span data-i18n="hint">drag to throw a box</span></div>
+<div id="err"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const cvs = document.getElementById('c');
+  const ctx = cvs.getContext('2d');
+  const errBox = document.getElementById('err');
+  const fail = (m) => { errBox.style.display = 'grid'; errBox.textContent = m; throw new Error(m); };
+  if (!ctx) fail('这个浏览器没有 canvas 2d。');
+
+  // ---- world -------------------------------------------------------------------
+  // Everything is in world units; the canvas is scaled to fit. Gravity is in
+  // units/s², so the numbers are tuned to the box sizes, not to pixels.
+  const WORLD = { w: 1600, h: 1000 };
+  const GRAV = 1500;
+
+  const P = {
+    grav: 1, rest: 0.12, fric: 0.45, iter: 10,
+  };
+
+  // ---- body --------------------------------------------------------------------
+  let bodies = [];
+  let nextId = 1;
+
+  class Body {
+    constructor(x, y, w, h, angle, opts) {
+      opts = opts || {};
+      this.id = nextId++;
+      this.x = x; this.y = y;
+      this.w = w; this.h = h;
+      this.a = angle || 0;
+      this.vx = 0; this.vy = 0; this.wa = 0;
+      this.static = !!opts.static;
+      this.tag = opts.tag || '';
+      this.hue = opts.hue === undefined ? 30 : opts.hue;
+      // a rectangle's moment of inertia about its centre
+      const m = this.static ? 0 : (w * h) / 1000;
+      this.m = m;
+      this.invM = m > 0 ? 1 / m : 0;
+      const I = m * (w * w + h * h) / 12;
+      this.I = I;
+      this.invI = I > 0 ? 1 / I : 0;
+    }
+
+    // world-space corners, counter-clockwise in a y-down coordinate system
+    verts() {
+      const c = Math.cos(this.a), s = Math.sin(this.a);
+      const hw = this.w / 2, hh = this.h / 2;
+      const p = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]];
+      const out = [];
+      for (let i = 0; i < 4; i++) {
+        const [lx, ly] = p[i];
+        out.push([this.x + lx * c - ly * s, this.y + lx * s + ly * c]);
+      }
+      return out;
+    }
+
+    // the two face normals (= the local axes)
+    axes() {
+      const c = Math.cos(this.a), s = Math.sin(this.a);
+      return [[c, s], [-s, c]];
+    }
+
+    applyImpulse(px, py, jx, jy) {
+      if (this.static) return;
+      this.vx += jx * this.invM;
+      this.vy += jy * this.invM;
+      // r × j, the torque a force at a distance produces
+      const rx = px - this.x, ry = py - this.y;
+      this.wa += (rx * jy - ry * jx) * this.invI;
+    }
+
+    speed() { return Math.hypot(this.vx, this.vy); }
+  }
+
+  // ---- collision: separating axis test ----------------------------------------
+  // For each of the four face normals, project both boxes onto it. The axis of
+  // least overlap is the contact normal — that is the whole of SAT for boxes.
+  function sat(a, b) {
+    const va = a.verts(), vb = b.verts();
+    const ax = a.axes(), bx = b.axes();
+    const axes = [ax[0], ax[1], bx[0], bx[1]];
+
+    const ra = [Math.hypot(a.w / 2, a.h / 2) * 0, 0];   // unused, kept for clarity
+
+    let best = null;
+
+    for (const n of axes) {
+      // support radius of each box along n, without touching the vertices
+      const pa = supportR(a, n), pb = supportR(b, n);
+      const d = (b.x - a.x) * n[0] + (b.y - a.y) * n[1];
+      const overlap = pa + pb - Math.abs(d);
+      if (overlap <= 0) return null;                    // a gap: no contact
+      if (!best || overlap < best.overlap) {
+        best = { n: d < 0 ? [-n[0], -n[1]] : [n[0], n[1]], overlap };
+      }
+    }
+
+    if (!best) return null;
+    // the normal points from a to b
+    const normal = best.n;
+    const contacts = clipContacts(a, b, normal, va, vb);
+    return { a, b, normal, depth: best.overlap, points: contacts };
+  }
+
+  function supportR(body, n) {
+    const ax = body.axes();
+    return (body.w / 2) * Math.abs(n[0] * ax[0][0] + n[1] * ax[0][1])
+         + (body.h / 2) * Math.abs(n[0] * ax[1][0] + n[1] * ax[1][1]);
+  }
+
+  // A point is inside a box if it is inside all four half-planes. Doing it in
+  // the box's local frame is two comparisons instead of four dot products.
+  function inside(body, p, margin) {
+    const c = Math.cos(-body.a), s = Math.sin(-body.a);
+    const dx = p[0] - body.x, dy = p[1] - body.y;
+    const lx = dx * c - dy * s;
+    const ly = dx * s + dy * c;
+    return Math.abs(lx) <= body.w / 2 + margin && Math.abs(ly) <= body.h / 2 + margin;
+  }
+
+  // Contact manifold: the corners of one box that are inside the other. A box
+  // resting on a face gives two of them, which is exactly the lever arm the
+  // solver needs to stop it rocking; a corner hit gives one.
+  function contactPoints(a, b, normal, depth) {
+    let pts = [];
+    const va = a.verts(), vb = b.verts();
+    const m = 1.5;                                  // tolerance: a resting face sits on the boundary
+    for (const p of vb) if (inside(a, p, m)) pts.push({ x: p[0], y: p[1], depth });
+    for (const p of va) if (inside(b, p, m)) pts.push({ x: p[0], y: p[1], depth });
+
+    if (pts.length === 0) {
+      // edge-on-edge: fall back to the deepest point of each box along the normal
+      let bp = null, best = -1e9;
+      for (const p of vb) {
+        const d = p[0] * normal[0] + p[1] * normal[1];
+        if (-d > best) { best = -d; bp = p; }
+      }
+      if (bp) pts.push({ x: bp[0], y: bp[1], depth });
+    }
+
+    if (pts.length > 2) {
+      // keep the two furthest apart: two adjacent corners give a longer lever
+      // arm than two coincident ones
+      let bestI = 0, bestJ = 1, bestD = -1;
+      for (let i = 0; i < pts.length; i++) {
+        for (let j = i + 1; j < pts.length; j++) {
+          const d = (pts[i].x - pts[j].x) ** 2 + (pts[i].y - pts[j].y) ** 2;
+          if (d > bestD) { bestD = d; bestI = i; bestJ = j; }
+        }
+      }
+      pts = [pts[bestI], pts[bestJ]];
+    }
+    return pts;
+  }
+
+  function sat(a, b) {
+    const ax = a.axes(), bx = b.axes();
+    const axes = [ax[0], ax[1], bx[0], bx[1]];
+
+    let best = null;
+    for (const n of axes) {
+      const pa = supportR(a, n), pb = supportR(b, n);
+      const d = (b.x - a.x) * n[0] + (b.y - a.y) * n[1];
+      const overlap = pa + pb - Math.abs(d);
+      if (overlap <= 0) return null;
+      if (!best || overlap < best.overlap) {
+        best = { n: d < 0 ? [-n[0], -n[1]] : [n[0], n[1]], overlap };
+      }
+    }
+    if (!best) return null;
+
+    const normal = best.n;
+    const points = contactPoints(a, b, normal, best.overlap);
+    if (!points.length) return null;
+    return { a, b, normal, depth: best.overlap, points };
+  }
+
+  // ---- solver ------------------------------------------------------------------
+  let contacts = [];
+
+  function collectContacts() {
+    contacts = [];
+    for (let i = 0; i < bodies.length; i++) {
+      for (let j = i + 1; j < bodies.length; j++) {
+        const a = bodies[i], b = bodies[j];
+        if (a.static && b.static) continue;
+        // cheap AABB reject before the full test
+        const ra = Math.hypot(a.w, a.h) / 2 + 2, rb = Math.hypot(b.w, b.h) / 2 + 2;
+        const dx = b.x - a.x, dy = b.y - a.y;
+        if (dx * dx + dy * dy > (ra + rb) * (ra + rb)) continue;
+        const c = sat(a, b);
+        if (c && c.points.length) contacts.push(c);
+      }
+    }
+  }
+
+  // Sequential impulses with accumulated impulses and warm starting. The
+  // accumulated part is the whole trick: a stack of ten boxes needs the bottom
+  // contact to carry nine boxes' weight, and a solver that forgets its impulses
+  // between frames never gets there — the tower sinks and collapses.
+  let warm = new Map();
+
+  function applyPair(a, b, p, jx, jy) {
+    a.applyImpulse(p.x, p.y, -jx, -jy);
+    b.applyImpulse(p.x, p.y, jx, jy);
+  }
+
+  function prepare(dt) {
+    const next = new Map();
+    for (const c of contacts) {
+      const { a, b, normal } = c;
+      const nx = normal[0], ny = normal[1], tx = -ny, ty = nx;
+
+      for (let k = 0; k < c.points.length; k++) {
+        const p = c.points[k];
+        const key = a.id + ':' + b.id + ':' + k;
+        const prev = warm.get(key);
+
+        p.rax = p.x - a.x; p.ray = p.y - a.y;
+        p.rbx = p.x - b.x; p.rby = p.y - b.y;
+
+        const rnA = p.rax * ny - p.ray * nx;
+        const rnB = p.rbx * ny - p.rby * nx;
+        const rtA = p.rax * ty - p.ray * tx;
+        const rtB = p.rbx * ty - p.rby * tx;
+
+        p.kn = a.invM + b.invM + rnA * rnA * a.invI + rnB * rnB * b.invI;
+        p.kt = a.invM + b.invM + rtA * rtA * a.invI + rtB * rtB * b.invI;
+
+        p.pn = prev ? prev.pn : 0;
+        p.pt = prev ? prev.pt : 0;
+
+        // bias velocity: push out any overlap beyond the slop, slowly enough that
+        // it does not add energy to the pile
+        p.bias = (0.18 / dt) * Math.max(0, p.depth - 0.5);
+
+        // restitution, measured once, before any impulses are applied
+        const dvx = (b.vx - b.wa * p.rby) - (a.vx - a.wa * p.ray);
+        const dvy = (b.vy + b.wa * p.rbx) - (a.vy + a.wa * p.rax);
+        const vn = dvx * nx + dvy * ny;
+        p.vbias = vn < -60 ? -P.rest * vn : 0;
+
+        next.set(key, p);
+
+        // warm start: re-apply last frame's impulse so iteration 1 starts close
+        applyPair(a, b, p, p.pn * nx + p.pt * tx, p.pn * ny + p.pt * ty);
+      }
+    }
+    warm = next;
+  }
+
+  function solve() {
+    for (let it = 0; it < P.iter; it++) {
+      for (const c of contacts) {
+        const { a, b, normal } = c;
+        const nx = normal[0], ny = normal[1], tx = -ny, ty = nx;
+
+        for (const p of c.points) {
+          // normal: drive the relative velocity toward (restitution + bias)
+          let dvx = (b.vx - b.wa * p.rby) - (a.vx - a.wa * p.ray);
+          let dvy = (b.vy + b.wa * p.rbx) - (a.vy + a.wa * p.rax);
+          let vn = dvx * nx + dvy * ny;
+
+          const dPn = (p.vbias + p.bias - vn) / p.kn;
+          const pn0 = p.pn;
+          p.pn = Math.max(0, pn0 + dPn);           // contacts push, never pull
+          applyPair(a, b, p, (p.pn - pn0) * nx, (p.pn - pn0) * ny);
+
+          // friction: clamped inside the Coulomb cone of the normal impulse we
+          // just accumulated, so it can never be larger than the load
+          dvx = (b.vx - b.wa * p.rby) - (a.vx - a.wa * p.ray);
+          dvy = (b.vy + b.wa * p.rbx) - (a.vy + a.wa * p.rax);
+          const vt = dvx * tx + dvy * ty;
+
+          const maxF = P.fric * p.pn;
+          const pt0 = p.pt;
+          p.pt = Math.max(-maxF, Math.min(maxF, pt0 - vt / p.kt));
+          applyPair(a, b, p, (p.pt - pt0) * tx, (p.pt - pt0) * ty);
+        }
+      }
+    }
+  }
+
+  function integrate(dt) {
+    for (const b of bodies) {
+      if (b.static) continue;
+      b.vy += GRAV * P.grav * dt;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.a += b.wa * dt;
+      // a little damping keeps a spinning box from screaming forever
+      b.vx *= 0.999; b.vy *= 0.999; b.wa *= 0.996;
+    }
+  }
+
+  // hard clamp at the walls: the world box is static geometry, not a body
+  function clampWalls() {
+    for (const b of bodies) {
+      if (b.static) continue;
+      const v = b.verts();
+      let minX = 1e9, maxX = -1e9, minY = -1e9, maxY = -1e9;
+      for (const p of v) {
+        if (p[0] < minX) minX = p[0];
+        if (p[0] > maxX) maxX = p[0];
+        if (p[1] > maxY) maxY = p[1];
+        if (p[1] < minY) minY = p[1];
+      }
+      if (minX < 0) { b.x -= minX; b.vx = Math.abs(b.vx) * 0.3; }
+      if (maxX > WORLD.w) { b.x -= maxX - WORLD.w; b.vx = -Math.abs(b.vx) * 0.3; }
+      if (maxY > WORLD.h) { b.y -= maxY - WORLD.h; b.vy = -Math.abs(b.vy) * 0.2; b.wa *= 0.9; }
+    }
+  }
+
+  const SUBSTEPS = 4;
+
+  function step(dt) {
+    const h = dt / SUBSTEPS;
+    for (let s = 0; s < SUBSTEPS; s++) {
+      integrate(h);
+      collectContacts();
+      prepare(h);
+      solve();
+      clampWalls();
+    }
+  }
+
+  // ---- scene -------------------------------------------------------------------
+  function addWall(x, y, w, h, angle, tag) {
+    const b = new Body(x, y, w, h, angle, { static: true, hue: 210, tag });
+    bodies.push(b);
+    return b;
+  }
+
+  function buildWorld() {
+    bodies = [];
+    // floor, ceiling is open, and two side walls
+    addWall(WORLD.w / 2, WORLD.h - 30, WORLD.w, 60, 0);
+    addWall(-30, WORLD.h / 2, 60, WORLD.h, 0);
+    addWall(WORLD.w + 30, WORLD.h / 2, 60, WORLD.h, 0);
+    // a couple of ramps so the boxes have to slide
+    addWall(WORLD.w * 0.28, WORLD.h * 0.56, 520, 26, -0.22);
+    addWall(WORLD.w * 0.72, WORLD.h * 0.72, 520, 26, 0.20);
+    addWall(WORLD.w * 0.50, WORLD.h - 60 - 190, 24, 380, 0, 'pillar');
+  }
+
+  function spawnBox(x, y, angle, vx, vy) {
+    const w = 48 + Math.random() * 70;
+    const h = 26 + Math.random() * 40;
+    const b = new Body(x, y, w, h, angle, { hue: 12 + Math.random() * 300 });
+    b.vx = vx || 0; b.vy = vy || 0;
+    b.wa = (Math.random() - 0.5) * 3;
+    bodies.push(b);
+    return b;
+  }
+
+  function reset() {
+    buildWorld();
+    for (let i = 0; i < 34; i++) {
+      spawnBox(
+        WORLD.w * (0.15 + Math.random() * 0.7),
+        WORLD.h * (0.05 + Math.random() * 0.35),
+        Math.random() * Math.PI,
+        0, 0
+      );
+    }
+    settle(120);
+  }
+
+  function tower() {
+    // ten boxes stacked with a little jitter: the classic test, because it only
+    // stands if the solver converges and the position correction is right
+    // a clean test scene: no pile, and no pillar in the way of the stack
+    bodies = bodies.filter((b) => b.static && b.tag !== 'pillar');
+    const cx = WORLD.w * 0.5, base = WORLD.h - 60;
+    for (let i = 0; i < 10; i++) {
+      const b = new Body(cx + (Math.random() - 0.5) * 6, base - 34 - i * 68.5, 220, 68,
+                         (Math.random() - 0.5) * 0.02, { hue: 20 + i * 28 });
+      bodies.push(b);
+    }
+  }
+
+  function settle(n) {
+    for (let i = 0; i < n; i++) step(1 / 60);
+    draw();                     // programmatic stepping does not go through rAF
+  }
+
+  // ---- rendering ---------------------------------------------------------------
+  let scale = 1, offX = 0, offY = 0;
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.floor(innerWidth * dpr), h = Math.floor(innerHeight * dpr);
+    if (cvs.width !== w || cvs.height !== h) { cvs.width = w; cvs.height = h; }
+    // fit the world inside the canvas, centred
+    scale = Math.min(cvs.width / WORLD.w, cvs.height / WORLD.h);
+    offX = (cvs.width - WORLD.w * scale) / 2;
+    offY = (cvs.height - WORLD.h * scale) / 2;
+  }
+
+  function draw() {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#080a10';
+    ctx.fillRect(0, 0, cvs.width, cvs.height);
+
+    ctx.setTransform(scale, 0, 0, scale, offX, offY);
+
+    for (const b of bodies) {
+      const v = b.verts();
+      ctx.beginPath();
+      ctx.moveTo(v[0][0], v[0][1]);
+      for (let i = 1; i < 4; i++) ctx.lineTo(v[i][0], v[i][1]);
+      ctx.closePath();
+
+      if (b.static) {
+        ctx.fillStyle = '#1b2130';
+        ctx.strokeStyle = '#2c3547';
+        ctx.lineWidth = 3;
+        ctx.fill();
+        ctx.stroke();
+        continue;
+      }
+
+      // colour by how fast it is moving: resting boxes go quiet and cool
+      const sp = Math.min(1, b.speed() / 900);
+      const hue = b.hue;
+      ctx.fillStyle = `hsl(${hue}, ${42 + sp * 34}%, ${33 + sp * 26}%)`;
+      ctx.fill();
+      ctx.strokeStyle = `hsla(${hue}, 85%, ${66 + sp * 12}%, ${0.55 + sp * 0.4})`;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      // a short line along the local x axis: without it, rotation is invisible
+      ctx.beginPath();
+      ctx.moveTo(b.x - Math.cos(b.a) * b.w * 0.3, b.y - Math.sin(b.a) * b.w * 0.3);
+      ctx.lineTo(b.x + Math.cos(b.a) * b.w * 0.3, b.y + Math.sin(b.a) * b.w * 0.3);
+      ctx.strokeStyle = `hsla(${hue}, 30%, 12%, .55)`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    // contact points, for the debug view
+    if (window.__rg.showContacts) {
+      ctx.fillStyle = '#ff4d6d';
+      for (const c of contacts) {
+        for (const p of c.points) {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  // ---- input -------------------------------------------------------------------
+  let drag = null;
+
+  function toWorld(e) {
+    const r = cvs.getBoundingClientRect();
+    const x = (e.clientX - r.left) * (cvs.width / r.width);
+    const y = (e.clientY - r.top) * (cvs.height / r.height);
+    return [(x - offX) / scale, (y - offY) / scale];
+  }
+
+  cvs.addEventListener('pointerdown', (e) => {
+    try { cvs.setPointerCapture(e.pointerId); } catch (err) { /* synthetic pointer */ }
+    const [x, y] = toWorld(e);
+    drag = { x, y, t: performance.now() };
+  });
+  cvs.addEventListener('pointerup', (e) => {
+    if (!drag) return;
+    const [x, y] = toWorld(e);
+    const dt = Math.max(16, performance.now() - drag.t) / 1000;
+    // fling it: the drag's velocity becomes the box's velocity
+    spawnBox(drag.x, drag.y, Math.random() * Math.PI, (x - drag.x) / dt * 0.6, (y - drag.y) / dt * 0.6);
+    drag = null;
+  });
+  cvs.addEventListener('pointercancel', () => { drag = null; });
+
+  // ---- UI ----------------------------------------------------------------------
+  const el = (id) => document.getElementById(id);
+
+  function sync() {
+    el('vgrav').textContent = P.grav.toFixed(2);
+    el('vrest').textContent = P.rest.toFixed(2);
+    el('vfric').textContent = P.fric.toFixed(2);
+    el('viter').textContent = P.iter;
+  }
+  el('grav').oninput = (e) => { P.grav = +e.target.value; sync(); };
+  el('rest').oninput = (e) => { P.rest = +e.target.value; sync(); };
+  el('fric').oninput = (e) => { P.fric = +e.target.value; sync(); };
+  el('iter').oninput = (e) => { P.iter = +e.target.value; sync(); };
+
+  el('drop').onclick = () => {
+    for (let i = 0; i < 10; i++) {
+      spawnBox(WORLD.w * (0.2 + Math.random() * 0.6), WORLD.h * 0.05, Math.random() * Math.PI);
+    }
+  };
+  el('tower').onclick = () => { tower(); };
+  el('reset').onclick = reset;
+
+  const panel = el('panel');
+  el('toggle').onclick = () => panel.classList.toggle('collapsed');
+
+  // ---- loop --------------------------------------------------------------------
+  let last = performance.now(), frames = 0, fpsT = performance.now(), acc = 0;
+
+  function loop(now) {
+    resize();
+    const dt = Math.min(1 / 30, (now - last) / 1000);
+    last = now;
+    step(dt);
+    draw();
+
+    frames++;
+    if (now - fpsT > 500) {
+      const rate = Math.round(frames * 1000 / (now - fpsT));
+      el('fps').textContent = rate < 1 ? '–' : rate;
+      frames = 0; fpsT = now;
+      el('info').textContent = `${bodies.length} bodies · ${contacts.length} contacts`;
+    }
+    requestAnimationFrame(loop);
+  }
+
+  // ---- debug hooks -------------------------------------------------------------
+  window.__rg = {
+    P, get bodies() { return bodies; }, get contacts() { return contacts; },
+    showContacts: false,
+    step, reset, tower, spawnBox, settle,
+    set(p) { Object.assign(P, p); sync(); },
+    // how far the worst pair still overlaps: a solver that converges keeps this
+    // near the slop, one that does not will climb
+    worstPenetration() {
+      let worst = 0;
+      for (const c of contacts) for (const p of c.points) worst = Math.max(worst, p.depth);
+      return +worst.toFixed(2);
+    },
+    // the stack test: max |v| over all dynamic bodies. A settled stack reads ~0,
+    // a jittering one stays in the hundreds.
+    restlessness() {
+      let m = 0;
+      for (const b of bodies) if (!b.static) m = Math.max(m, b.speed());
+      return +m.toFixed(1);
+    },
+    energy() {
+      let e = 0;
+      for (const b of bodies) if (!b.static) e += 0.5 * b.m * (b.vx * b.vx + b.vy * b.vy);
+      return +e.toFixed(1);
+    },
+    // fire one box at a target and report where it ends up
+    fling(x, y, vx, vy) {
+      const b = new Body(x, y, 90, 50, 0.3, { hue: 190 });
+      b.vx = vx; b.vy = vy; b.wa = 2;
+      bodies.push(b);
+      return b.id;
+    },
+  };
+
+  reset();
+  resize();
+  draw();
+  requestAnimationFrame(loop);
+})();
+</script>
+
+<script>
+/* ---- zh/en toggle (inline so the demo stays a single file) ------------------ */
+(() => {
+  const DICT = {
+    zh: { gravity: '重力', bounce: '弹性', friction: '摩擦', iterations: '迭代', drop: '+10 个',
+          tower: '叠塔', reset: '重置', hint: '拖一下把盒子甩出去' },
+    en: { gravity: 'gravity', bounce: 'bounce', friction: 'friction', iterations: 'iterations',
+          drop: '+10', tower: 'TOWER', reset: 'RESET', hint: 'drag to throw a box' },
+  };
+  const btn = document.getElementById('lang');
+
+  function initialLang() {
+    const q = new URLSearchParams(location.search).get('lang');
+    if (q === 'zh' || q === 'en') return q;
+    try {
+      const saved = localStorage.getItem('webgl-lab.lang');
+      if (saved === 'zh' || saved === 'en') return saved;
+    } catch (e) { /* storage blocked */ }
+    return (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+  }
+
+  let lang = initialLang();
+
+  function apply(l) {
+    lang = l;
+    const d = DICT[l];
+    document.documentElement.lang = l === 'zh' ? 'zh-CN' : 'en';
+    document.querySelectorAll('[data-i18n]').forEach((el) => {
+      const s = d[el.dataset.i18n];
+      if (s == null) return;
+      if (el.dataset.i18nAttr) el.setAttribute(el.dataset.i18nAttr, s);
+      else el.textContent = s;
+    });
+    btn.textContent = l === 'zh' ? 'EN' : '中';
+    btn.title = l === 'zh' ? '切换成英文' : '切换到中文';
+    try { localStorage.setItem('webgl-lab.lang', l); } catch (e) { /* ignore */ }
+  }
+
+  btn.addEventListener('click', () => apply(lang === 'zh' ? 'en' : 'zh'));
+  apply(lang);
+})();
+</script>
+</body>
+</html>

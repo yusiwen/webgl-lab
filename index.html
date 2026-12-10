@@ -307,6 +307,18 @@
     </div>
   </a>
 
+  <a class="card" href="rigid/">
+    <img class="shot" src="rigid/assets/screenshot.jpg" data-i18n="rg.alt" data-i18n-attr="alt"
+         alt="刚体物理截图：坡道上堆叠的彩色方块">
+    <div class="body">
+      <div class="head"><h2>Rigid</h2><span class="arrow">→</span></div>
+      <p data-i18n="rg.desc">真的物理引擎：分离轴检测、接触点、顺序冲量，每块都有质量和转动惯量，所以撞在角上会转、撞在面上会停。没有网格碰撞、没有约束求解器——只有每对盒子互相推的那点冲量，和墙角里一点点「允许重叠」的宽容。</p>
+      <div class="tags">
+        <span class="tag">SAT</span><span class="tag">sequential impulses</span><span class="tag">physics engine</span>
+      </div>
+    </div>
+  </a>
+
 </main>
 
 <footer class="mono">
@@ -353,6 +365,8 @@
       'cl.desc': '体积渲染，不是表面渲染：每条视线在云层这块厚板里走 56 步，每步查一次分形噪声的密度，再朝太阳走 5 步问「有多少云挡着」。看到的是沿视线积分的吸收与散射——边缘透光、底部发暗，都是这个积分自己长出来的。',
       'sd.alt': '落沙模拟截图：沙丘、水池、水边燃烧的植物',
       'sd.desc': '六种材料，六条规则，格子跟格子交换。沙往下掉、遇水会沉；水铺平自己；火顺着植物爬、把水烧成汽；植物碰着水就长。没有物理引擎，每格只看下面和旁边那几个邻居——可是沙堆会塌、水会找水平面。',
+      'rg.alt': '刚体物理截图：坡道上堆叠的彩色方块',
+      'rg.desc': '真的物理引擎：分离轴检测、接触点、顺序冲量。每块有质量和转动惯量，所以撞在角上会转、落在面上会停。没有网格碰撞、没有约束求解器——只有每对盒子互相推的那点冲量，和一点点「允许重叠」的宽容。',
       'footer.license': 'MIT · 代码与说明：',
       'footer.new': '新玩具 = 新目录 + 一个 index.html',
     },
@@ -390,6 +404,8 @@
       'cl.desc': 'Volumetrics, not surfaces: every ray takes 56 steps through a slab of fog, sampling fractal noise for density, then five more steps toward the sun to ask how much cloud is in the way. What you see is Beer-Lambert absorption integrated along the ray — bright edges and dark undersides are what the integral does on its own.',
       'sd.alt': 'Screenshot of a falling-sand sandbox: a dune, a pool, burning plants on the waterline',
       'sd.desc': 'Six materials, six rules, cells swapping with cells. Sand falls and sinks through water, water spreads until it finds its level, fire crawls along plants and boils water into steam, plants grow into any water they touch. There is no physics engine — each cell only looks at the few neighbours below and beside it, and yet the pile slumps and the pool levels itself.',
+      'rg.alt': 'Screenshot of rigid bodies: coloured boxes piled on ramps',
+      'rg.desc': 'An actual physics engine: separating-axis tests, contact points, sequential impulses. Every box has mass and a moment of inertia, so a hit on a corner spins it and a hit on a face stops it. No mesh collision and no constraint solver — just the impulse each pair of boxes trades, plus a little tolerance for overlap.',
       'footer.license': 'MIT · code and notes: ',
       'footer.new': 'a new toy = a new folder with one index.html',
     },
